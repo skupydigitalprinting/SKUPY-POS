@@ -22,6 +22,8 @@ import { authSession, startAuthRuntime } from './lib/authRuntime'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Kasir = lazy(() => import('./pages/Kasir'))
 const Produk = lazy(() => import('./pages/Produk'))
+const Workshop = lazy(() => import('./pages/Workshop'))
+const Production = lazy(() => import('./pages/Production'))
 const Order = lazy(() => import('./pages/Order'))
 const Customers = lazy(() => import('./pages/Customers'))
 const Piutang = lazy(() => import('./pages/Piutang'))
@@ -321,6 +323,7 @@ function AppShell({ verifiedSession = null }) {
       deleteProduct={store.deleteProduct}
       busy={store.busy}
     />,
+    production: <Production owner={isOwner} key={store.activeBookId || 'all'} transactions={scopedTransactions} verified={!!verifiedSession} />,
     order: <Order
       transactions={scopedTransactions}
       products={store.products}
@@ -528,6 +531,9 @@ function AuthenticatedApp() {
   if (session.phase === 'checking' && !booted) return <LoadingSplash />
   if (session.phase === 'blocked') return <ErrorScreen error={session.error || 'Sesi belum dapat dibersihkan.'} onRetry={() => authSession.signOut()} />
   if (session.phase !== 'ready') return <Login login={authSession.signIn} storeInfo={null} busy={session.phase === 'checking'} />
+  if (session.user.role === 'production') return <Suspense fallback={<LoadingSplash />}>
+    <Workshop key={session.epoch} user={session.user} logout={authSession.signOut}/>
+  </Suspense>
   return <ToastProvider key={session.epoch}><ConfirmProvider>
     <AppShell verifiedSession={{ user: session.user, logout: authSession.signOut,
       isCurrent: () => { const current = authSession.getSnapshot(); return current.phase === 'ready' && current.epoch === session.epoch

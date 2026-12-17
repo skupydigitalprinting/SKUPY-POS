@@ -39,7 +39,7 @@ export const supabase = createClient(
       const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
       // Only Auth and the verified profile RPC may run before the business UI mounts.
       if (url.origin === new URL(SUPABASE_URL).origin &&
-          (url.pathname.startsWith('/auth/v1/') || url.pathname === '/rest/v1/rpc/pos_current_profile')) return nativeFetch(input, init)
+          (url.pathname.startsWith('/auth/v1/') || ['/rest/v1/rpc/pos_current_profile', '/rest/v1/rpc/production_profile'].includes(url.pathname))) return nativeFetch(input, init)
       return dataTransport.fetch(input, init)
     } },
   } : undefined

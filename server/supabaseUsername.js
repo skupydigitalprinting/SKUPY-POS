@@ -1,3 +1,4 @@
+import { loginProfile } from '../src/lib/productionProfile.js'
 import { createClient } from '@supabase/supabase-js'
 import { createUsernameLoginHandler } from './usernameLogin.js'
 import { previewAuthConfig } from './previewAuthConfig.js'
@@ -32,10 +33,8 @@ export function createSupabaseLoginDependencies({ url, anonKey, serviceKey }, fa
         if (error || !data?.session) return await reject()
         const identity = await userClient.auth.getUser()
         if (identity.error || identity.data?.user?.id !== expectedId) return await reject()
-        const profile = await userClient.rpc('pos_current_profile')
-        if (profile.error || !Array.isArray(profile.data) || profile.data.length !== 1 ||
-            profile.data[0].auth_user_id !== expectedId || !profile.data[0].id ||
-            !['owner', 'admin', 'staff'].includes(profile.data[0].role)) return await reject()
+        const profile = await loginProfile(userClient)
+        if (!profile?.id || profile.auth_user_id !== expectedId) return await reject()
         return { access_token: data.session.access_token, refresh_token: data.session.refresh_token }
       } catch {
         await reject()

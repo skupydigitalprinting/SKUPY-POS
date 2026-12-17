@@ -5,14 +5,14 @@ const failure = (result, fallback) => ({ ok: false, error: typeof result?.error 
 
 function samePrincipal(left, right) {
   return left && right && left.authUserId === right.authUserId && left.authSessionId === right.authSessionId &&
-    left.id === right.id && left.role === right.role
+    left.id === right.id && left.role === right.role && left.division === right.division
 }
 
 function verifiedUser(result) {
   const user = result?.user
   return result?.ok === true && user &&
     [user.id, user.authUserId, user.username].every(value => typeof value === 'string' && value.trim()) &&
-    ['owner', 'admin', 'staff'].includes(user.role)
+    ['owner', 'admin', 'staff', 'production'].includes(user.role)
 }
 
 // Authority comes exclusively from the verified createPosAuth adapter, never storage.

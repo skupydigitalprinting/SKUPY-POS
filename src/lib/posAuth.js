@@ -1,3 +1,4 @@
+import { loginProfile } from './productionProfile.js'
 import { sessionBinding } from './sessionBinding.js'
 
 // Production cutover remains gated; secure preview binds each verified session.
@@ -37,12 +38,8 @@ export function createPosAuth(client, { fetchImpl = globalThis.fetch, bindSessio
       if (error || !data?.user?.id) return denied()
       if (bindSession && binding.authUserId !== data.user.id) return denied()
 
-      const { data: profiles, error: profileError } = await client.rpc('pos_current_profile')
-      const profile = Array.isArray(profiles) && profiles.length === 1 ? profiles[0] : null
-      if (profileError || !profile?.id || !profile.username ||
-          profile.auth_user_id !== data.user.id ||
-          !['owner', 'admin', 'staff'].includes(profile.role)) return denied()
-
+      const profile = await loginProfile(client)
+      if (!profile?.id || !profile.username || profile.auth_user_id !== data.user.id) return denied()
       if (bindSession) {
         const current = await client.auth.getSession()
         const latest = sessionBinding(current.data?.session?.access_token)
@@ -55,6 +52,7 @@ export function createPosAuth(client, { fetchImpl = globalThis.fetch, bindSessio
           id: profile.id, username: profile.username,
           name: profile.name || profile.username, role: profile.role,
           authUserId: data.user.id,
+          ...(profile.role === 'production' ? { division: profile.division } : {}),
           ...(bindSession ? { authSessionId: binding.authSessionId } : {}),
         },
       }

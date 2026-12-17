@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  LayoutDashboard, ShoppingCart, Package, ClipboardList,
+  LayoutDashboard, ShoppingCart, Package, ClipboardList, Factory,
   ChevronRight, X, Settings as SettingsIcon, Crown,
   Users, Wallet, LogOut, Landmark, NotebookPen, KeyRound,
 } from 'lucide-react'
@@ -12,6 +12,7 @@ const NAV = [
   { id: 'kasir', label: 'Kasir', icon: ShoppingCart, hint: 'Transaksi POS' },
   { id: 'produk', label: 'Produk', icon: Package, hint: 'Kelola produk' },
   { id: 'order', label: 'Order', icon: ClipboardList, hint: 'Daftar pesanan' },
+  { id: 'production', label: 'Progres Produksi', icon: Factory, hint: 'Foto dan tahapan pesanan' },
   { id: 'credibook', label: 'Credibook', icon: NotebookPen, hint: 'Pemasukkan & pengeluaran manual' },
   { id: 'customers', label: 'Customers', icon: Users, hint: 'Database pelanggan' },
   { id: 'piutang', label: 'Piutang', icon: Wallet, hint: 'Hutang & cicilan' },

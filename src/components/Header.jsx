@@ -98,6 +98,7 @@ const PAGE_TITLES = {
   dashboard: { title: 'Dashboard', sub: 'Statistik & ringkasan toko' },
   kasir:     { title: 'Kasir',     sub: 'Transaksi POS realtime' },
   produk:    { title: 'Produk',    sub: 'Manajemen katalog produk' },
+  production: { title: 'Progres Produksi', sub: 'Dokumentasi dan pelacakan pesanan' },
   order:     { title: 'Order',     sub: 'Daftar pesanan & invoice' },
   customers: { title: 'Customers', sub: 'Database pelanggan' },
   piutang:   { title: 'Piutang',   sub: 'Hutang & cicilan customer' },
