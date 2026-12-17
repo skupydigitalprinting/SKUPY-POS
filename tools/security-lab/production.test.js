@@ -58,7 +58,7 @@ test('worker profiles isolate POS, books, steps, public links and money', async 
     create function pos_security.business_manager() returns boolean language sql as 'select pos_security.business_owner()';
     create function pos_security.business_book(uuid) returns boolean language sql as 'select true';
     create function pos_security.business_admin_id() returns uuid language sql as 'select id from public.pos_current_profile()';`)
-  for (const file of ['017_production','018_production_staff'])
+  for (const file of ['017_production','018_production_staff','019_production_assignments'])
     await db.exec(await readFile(new URL('../../supabase/security-stage2/'+file+'.sql',import.meta.url),'utf8'))
   const [owner,worker,book,id]=Array.from({length:4},()=>crypto.randomUUID())
   await db.exec(`insert into admins values('${worker}','Andi','andi');
@@ -124,6 +124,7 @@ test('rollout on the POS schema preserves existing policy dependencies and staff
   assert.equal(before.length,1)
   await install('017_production')
   await install('018_production_staff')
+  await install('019_production_assignments')
   assert.deepEqual(await read(store),before)
   assert.equal((await read(sales)).length,1)
   const assign = division => actorQuery(db,'select production_team($1,$2)',[actors.cashier.admin,division],{actor:'owner'})
@@ -146,3 +147,50 @@ test('rollout on the POS schema preserves existing policy dependencies and staff
   assert.deepEqual(await read(store),before)
   assert.equal((await read(sales)).length,1)
 })
+
+for (const mode of ['jersey','press']) {
+  test(mode+' routes only the two sewing steps to a joint worker and the last photo to Selesai', async t => {
+    const db = await datesFixture(t)
+    for (const name of ['017_production','018_production_staff','019_production_assignments'])
+      await db.exec(await readFile(new URL('../../supabase/security-stage2/'+name+'.sql',import.meta.url),'utf8'))
+    const jpeg = Buffer.concat([Buffer.from('ffd8ff','hex'),Buffer.alloc(500),Buffer.from('ffd9','hex')]).toString('base64')
+    const assign = division => actorQuery(db,'select production_team($1,$2)',[actors.cashier.admin,division],{actor:'owner'})
+    const step = idx => actorQuery(db,"select production_step($1,$2,$3,$4,'')",[order,mode,idx,jpeg],{actor:'owner'})
+    const finish = (idx,photo=jpeg) => actorQuery(db,"select production_finish($1,$2,$3,$4,'')",[order,mode,idx,photo])
+    const jobs = async () => (await actorQuery(db,'select production_queue() q'))[0].q.jobs.map(j=>j.history.length)
+    for (const idx of [0,1,2]) await step(idx)
+    await assert.rejects(assign('Order'))
+    await assign('Cutting + Jahit')
+    assert.deepEqual(await actorQuery(db,'select * from pos_current_profile()'),[])
+    assert.deepEqual(await jobs(),[])
+    await assert.rejects(finish(3))
+    await step(3)
+    if (mode==='jersey') {
+      assert.deepEqual(await jobs(),[4])
+      await assert.rejects(finish(5))
+      await finish(4)
+      assert.deepEqual(await jobs(),[5])
+      await assert.rejects(finish(4))
+      await finish(5)
+      assert.deepEqual(await jobs(),[])
+      await assert.rejects(finish(6))
+      await assign('Selesai')
+      assert.deepEqual(await jobs(),[])
+      await assert.rejects(finish(6))
+      await step(6)
+    } else {
+      assert.deepEqual(await jobs(),[])
+      await assert.rejects(finish(4))
+      await assign('Selesai')
+    }
+    const last = mode==='jersey'?7:4
+    assert.deepEqual(await actorQuery(db,'select * from public.transactions'),[])
+    assert.deepEqual(await jobs(),[last])
+    await assert.rejects(finish(last,''))
+    await finish(last)
+    assert.deepEqual(await jobs(),[])
+    await assert.rejects(finish(last))
+    const [row] = (await db.query('select operator_id from pos_security.production_photos where order_id=$1 and step=$2',[order,last])).rows
+    assert.equal(row.operator_id,actors.cashier.admin)
+  })
+}

@@ -22,12 +22,12 @@ export function Team() {
       if (error || !data) throw new Error()
       setMembers(data)
       setMessage(!data.length ? 'Belum ada akun staf aktif.' : person ? 'Tersimpan. Masuk ulang di HP untuk langsung menerapkan perubahan.' : '')
-    } catch { setMessage('Gagal memuat atau menyimpan divisi. Periksa migrasi 018 dan koneksi.') }
+    } catch { setMessage('Gagal memuat atau menyimpan divisi. Periksa koneksi dan migrasi produksi 019.') }
     finally { setBusy(false) }
   }
   return <details className="pt-panel" onToggle={e=>{if(e.currentTarget.open) update()}}>
     <summary className="flex gap-2 items-center cursor-pointer"><Users size={19}/>Atur divisi karyawan<ChevronDown className="ml-auto" size={18}/></summary>
-    <p className="my-3">Pilih satu divisi per staf. Tugas mengikuti akses book yang sudah diberikan.</p>
+    <p className="my-3">Pilih Cutting + Jahit untuk staf yang menangani kedua tahap. Divisi Selesai mengunggah foto terakhir. Tugas mengikuti akses book staf.</p>
     {members.map(m=><label className="flex flex-wrap gap-2 justify-between items-center py-2" key={m.id}>
       <span>{m.name} · @{m.username}{!m.hasBook && <p>Belum ada akses book aktif</p>}</span>
       <select disabled={busy} value={m.division || ''} onChange={e=>update(m,e.target.value)}>
@@ -74,6 +74,7 @@ export default function Workshop({user,logout}) {
     search('')
   }
   const jobs=queue?.jobs.filter(t=>(t.invoiceNo+' '+t.customer).toLowerCase().includes(query.toLowerCase().trim())) || []
+  const nextStage=order && stages(order.mode)[order.history.length+1]
   return <main className="pt-root h-dvh overflow-y-auto p-4">
     <div className="max-w-xl mx-auto space-y-4">
       {!order && <div className="flex items-center justify-between gap-2">
@@ -81,7 +82,7 @@ export default function Workshop({user,logout}) {
         <button onClick={logout}><LogOut size={16}/>Keluar</button>
       </div>}
       {order ? <Editor worker order={order} current={order} back={()=>close()}
-        saved={()=>close(order.invoiceNo+' tersimpan · Lanjut ke '+stages(order.mode)[order.history.length+1])}/> :
+        saved={()=>close(order.invoiceNo+(nextStage?' tersimpan · Lanjut ke '+nextStage:' · Produksi selesai'))}/> :
         <>
           <header className="pt-hero flex justify-between items-center gap-3">
             <div><small>SKUPY · Produksi</small><h2>Divisi {user.division}</h2>
@@ -98,13 +99,15 @@ export default function Workshop({user,logout}) {
             {!jobs.length && <section className="pt-panel text-center"><Layers className="mx-auto mb-2 text-violet-400"/>
               {query?'Pesanan tidak ditemukan.':'Antrean kosong. Tugas baru akan muncul otomatis.'}</section>}
             {jobs.map(job=>{
-              const percent=Math.round(job.history.length*100/stages(job.mode).length)
+              const steps=stages(job.mode)
+              const stage=steps[job.history.length]
+              const percent=Math.round(job.history.length*100/steps.length)
               return <button key={job.id} className="pt-card w-full" onClick={()=>{select(job);notify('')}}>
                 <div className="flex justify-between"><small>{job.invoiceNo}</small><b>{modes[job.mode]}</b></div>
                 <h3>{job.customer || 'Umum'}</h3>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
-                <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>Foto hasil {user.division}</span>
+                <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage==='Selesai'?'Foto akhir produksi':'Foto hasil '+stage}</span>
               </button>
             })}
           </>}

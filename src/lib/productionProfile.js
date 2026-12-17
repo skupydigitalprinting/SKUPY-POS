@@ -1,4 +1,4 @@
-export const divisions = ['Desain', 'Cetak', 'Press', 'Cutting', 'Jahit', 'Finishing']
+export const divisions = ['Desain', 'Cetak', 'Press', 'Cutting', 'Jahit', 'Cutting + Jahit', 'Finishing', 'Selesai']
 
 // Only try the isolated worker profile when the POS lookup succeeded with zero rows.
 export async function loginProfile(client) {
