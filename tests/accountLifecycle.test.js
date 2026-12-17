@@ -247,3 +247,49 @@ test('self password uncertain Auth result stays locked, lost finish is reconcile
   assert.equal(ambiguous.res.body.reauthenticationRequired, true)
   assert.equal(ambiguous.res.body.locked, undefined)
 })
+
+test('a missing or blank initial password creates an account with no shared login credential', async () => {
+  const fingerprints = []
+  const generated = []
+  for (const omitted of [true, false]) {
+    const f = setup()
+    if (omitted) delete f.req.body.initialPassword
+    else f.req.body.initialPassword = ''
+    await f.run()
+    assert.equal(f.res.statusCode, 201)
+    const secret = f.calls.find(c => c[0] === 'createAuth')[2]
+    assert.match(secret, /^[a-f0-9]{64}$/)
+    assert.equal(JSON.stringify(f.res.body).includes(secret), false)
+    const reserve = f.calls.find(c => c[0] === 'reserve')
+    assert.equal(JSON.stringify(reserve).includes(secret), false)
+    fingerprints.push(reserve[4])
+    generated.push(secret)
+  }
+  assert.equal(fingerprints[0], fingerprints[1])
+  assert.notEqual(generated[0], generated[1])
+})
+
+test('staff and admin creation accepts six digit PINs as strings, preserving leading zeros', async () => {
+  for (const role of ['staff', 'admin']) {
+    const f = setup()
+    f.req.body.role = role
+    f.req.body.initialPassword = '012345'
+    await f.run()
+    assert.equal(f.res.statusCode, 201)
+    assert.equal(f.calls.find(c => c[0] === 'createAuth')[2], '012345')
+    assert.equal(JSON.stringify(f.res.body).includes('012345'), false)
+  }
+})
+
+test('optional PIN still rejects malformed input, missing owner proof and owner PIN reuse', async () => {
+  for (const [initialPassword,ownerPassword] of [
+    [123456,'proof'], [null,'proof'], ['12345','proof'], ['1a3456','proof'], ['123456 ','proof'],
+    ['123456','123456'], ['', ''], ['0'.repeat(73), 'proof'],
+  ]) {
+    const f = setup()
+    Object.assign(f.req.body, {initialPassword,ownerPassword})
+    await f.run()
+    assert.equal(f.res.statusCode, 400)
+    assert.deepEqual(f.calls, [])
+  }
+})

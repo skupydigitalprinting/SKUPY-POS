@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { Check, Loader2, Pencil, RefreshCw, UserPlus, X } from 'lucide-react'
+import { Check, Eye, EyeOff, Loader2, Pencil, RefreshCw, UserPlus, X } from 'lucide-react'
 import { Button } from './ui'
 import { createAccountClient } from '../lib/accountClient'
-import { validNewPassword } from '../utils/passwordRules'
+import { validStaffPin } from '../utils/passwordRules'
 
 const inputClass = 'w-full min-w-0 rounded-lg px-3 py-2.5 text-sm'
 const inputStyle = { background: 'var(--bg-elevated)', color: 'var(--text-primary)', border: '1px solid var(--border)' }
@@ -25,7 +25,7 @@ function AccountForm(props) {
   const [fields, setFields] = useState(empty)
   const [ownerPassword, setOwnerPassword] = useState('')
   const [initialPassword, setInitialPassword] = useState('')
-  const [confirmation, setConfirmation] = useState('')
+  const [showPin, setShowPin] = useState(false)
   const [message, setMessage] = useState('')
   const [pendingOperation, setPendingOperation] = useState(null)
   const refresh = async () => {
@@ -41,15 +41,16 @@ function AccountForm(props) {
     void refresh()
     return () => { alive.current = false }
   }, [client])
-  const clearPasswords = () => { setOwnerPassword(''); setInitialPassword(''); setConfirmation('') }
+  const clearPasswords = () => { setOwnerPassword(''); setInitialPassword(''); setShowPin(false) }
   const select = account => {
     setTarget(account); setFields(account || empty); clearPasswords(); setMessage('')
   }
   const submit = async event => {
     event.preventDefault()
     if (running.current || pendingOperation || loading) return
-    if (!target && (!validNewPassword(initialPassword) || initialPassword !== confirmation || initialPassword === ownerPassword)) {
-      setMessage('Password baru harus berbeda, minimal 12 karakter, maksimal 72 byte, dan konfirmasi cocok.'); return
+    if (!target && initialPassword) {
+      if (!validStaffPin(initialPassword)) { setMessage('PIN harus terdiri dari minimal 6 angka.'); return }
+      if (initialPassword === ownerPassword) { setMessage('PIN harus berbeda dari password owner.'); return }
     }
     const operationId = globalThis.crypto?.randomUUID?.()
     if (!operationId) { setMessage('Operasi akun belum tersedia di perangkat ini.'); return }
@@ -59,8 +60,14 @@ function AccountForm(props) {
         ? await client.update(target.id, target.version, { name: fields.name, role: fields.role, active: fields.active }, ownerPassword, operationId)
         : await client.create({ username: fields.username, name: fields.name, role: fields.role, ownerPassword, initialPassword }, operationId)
       if (!alive.current) return
-      if (result.ok) { setTarget(null); setFields(empty); setMessage('Akun tersimpan.'); await refresh() }
-      else if (result.uncertain) { setPendingOperation(operationId); setMessage('Status belum pasti. Operasi ditahan untuk pemeriksaan.'); await refresh() }
+      if (result.ok) {
+        setMessage(!target && !initialPassword
+          ? `Akun @${result.account.username} dibuat. Atur PIN di Reset Password Staf sebelum login pertama.`
+          : 'Akun tersimpan.')
+        setTarget(null); setFields(empty)
+        props.onAccountsChanged?.()
+        await refresh()
+      } else if (result.uncertain) { setPendingOperation(operationId); setMessage('Status belum pasti. Operasi ditahan untuk pemeriksaan.'); await refresh() }
       else { setMessage(result.conflict ? 'Akun telah berubah. Pilih kembali akun setelah daftar diperbarui.' : result.error); setTarget(null); setFields(empty); await refresh() }
     } finally { running.current = false; if (alive.current) setBusy(false) }
   }
@@ -72,7 +79,7 @@ function AccountForm(props) {
       if (!alive.current) return
       if (result.ok && result.account) {
         if (pendingOperation === operationId) setPendingOperation(null)
-        setTarget(null); setFields(empty); setMessage('Operasi selesai.'); await refresh()
+        setTarget(null); setFields(empty); setMessage('Operasi selesai.'); props.onAccountsChanged?.(); await refresh()
       } else setMessage('Operasi belum terkonfirmasi selesai. Hubungi pengelola sistem; jangan buat ulang akun.')
     } finally { running.current = false; if (alive.current) setBusy(false) }
   }
@@ -81,11 +88,6 @@ function AccountForm(props) {
     <label htmlFor={`${prefix}-${key}`} className="block text-xs mb-2">{label}</label>
     <input id={`${prefix}-${key}`} name={key} value={fields[key]} onChange={e => setFields(previous => ({ ...previous, [key]: e.target.value }))}
       required disabled={disabled} className={inputClass} style={inputStyle} {...extra} />
-  </div>
-  const password = (key, label, value, setter, autocomplete) => <div className="min-w-0">
-    <label htmlFor={`${prefix}-${key}`} className="block text-xs mb-2">{label}</label>
-    <input id={`${prefix}-${key}`} type="password" value={value} onChange={e => setter(e.target.value)} autoComplete={autocomplete}
-      required disabled={disabled} maxLength={autocomplete === 'new-password' ? 72 : 1024} className={inputClass} style={inputStyle} />
   </div>
   return <section className="space-y-4 min-w-0" aria-label="Kelola akun">
     <div className="flex items-center justify-between gap-3">
@@ -111,7 +113,7 @@ function AccountForm(props) {
         {target && <Button type="button" variant="ghost" title="Batalkan perubahan" aria-label="Batalkan perubahan" disabled={disabled} onClick={() => select(null)}><X size={16} /></Button>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-        {!target && field('username', 'Username', { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, minLength: 3, maxLength: 32, pattern: '[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}' })}
+        {!target && field('username', 'Username', { autoComplete: 'off', autoCapitalize: 'none', spellCheck: false, minLength: 3, maxLength: 32, pattern: '[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,31}' })}
         {field('name', 'Nama tampilan', { maxLength: 100 })}
         <div className="min-w-0">
           <label htmlFor={`${prefix}-role`} className="block text-xs mb-2">Peran</label>
@@ -120,9 +122,26 @@ function AccountForm(props) {
           </select>
         </div>
         {target && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fields.active} disabled={disabled} onChange={e => setFields(previous => ({ ...previous, active: e.target.checked }))} />Akun aktif</label>}
-        {!target && password('initial-password', 'Password awal', initialPassword, setInitialPassword, 'new-password')}
-        {!target && password('confirm-password', 'Konfirmasi password awal', confirmation, setConfirmation, 'new-password')}
-        {password('owner-password', 'Password owner saat ini', ownerPassword, setOwnerPassword, 'current-password')}
+        {!target && <div className="min-w-0">
+          <label htmlFor={`${prefix}-pin`} className="block text-xs mb-2">PIN login (opsional)</label>
+          <div className="relative">
+            <input id={`${prefix}-pin`} type={showPin ? 'text' : 'password'} inputMode="numeric" autoComplete="new-password"
+              value={initialPassword} onChange={e => setInitialPassword(e.target.value)} placeholder="Minimal 6 angka"
+              maxLength={72} disabled={disabled} className={inputClass + ' pr-12 placeholder:text-slate-400 placeholder:opacity-100'} style={inputStyle} aria-describedby={`${prefix}-pin-help`} />
+            <button type="button" aria-label={showPin ? 'Sembunyikan PIN' : 'Lihat PIN'} disabled={disabled}
+              onClick={() => setShowPin(previous => !previous)} className="absolute inset-y-0 right-0 px-3">
+              {showPin ? <EyeOff size={17} /> : <Eye size={17} />}
+            </button>
+          </div>
+        </div>}
+        {!target && <p id={`${prefix}-pin-help`} className="sm:col-span-2 text-xs leading-5" style={{ color: 'var(--text-secondary)' }}>
+          Gunakan minimal 6 angka. Jika dikosongkan, atur PIN lewat <strong>Reset Password Staf</strong> sebelum login pertama.
+        </p>}
+        <div className="sm:col-span-2">
+          <label htmlFor={`${prefix}-owner-password`} className="block text-xs mb-2">Password owner saat ini</label>
+          <input id={`${prefix}-owner-password`} type="password" autoComplete="current-password" value={ownerPassword}
+            onChange={e => setOwnerPassword(e.target.value)} required disabled={disabled} maxLength={1024} className={inputClass} style={inputStyle} />
+        </div>
       </div>
       <Button type="submit" disabled={disabled}>{busy ? <Loader2 size={16} className="animate-spin" /> : target ? <Check size={16} /> : <UserPlus size={16} />}{target ? 'Simpan Perubahan' : 'Buat Akun'}</Button>
     </form>

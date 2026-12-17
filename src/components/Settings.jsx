@@ -58,6 +58,7 @@ export default function Settings({
 }) {
   const confirm = useConfirm()
   const [accountSession] = useState(() => captureAccountSession(authSession, supabase.auth))
+  const [accountRevision, setAccountRevision] = useState(0)
   const { addCategory, updateCategory, deleteCategory, setCategoryActive, listAllCategories } = useCategories()
   // ── Kategori Produk (manajemen) ──
   const [catList, setCatList] = useState([])
@@ -507,9 +508,9 @@ export default function Settings({
 
           {/* === ADMIN === */}
           {tab === 'admin' && secureAuth && isOwnerUser && <div className="space-y-8">
-            <ManagedAccounts currentUser={currentUser} {...accountSession} />
-            <StaffBookAccess currentUser={currentUser} />
-            <StaffPasswordRecovery currentUser={currentUser} />
+            <ManagedAccounts currentUser={currentUser} {...accountSession} onAccountsChanged={() => setAccountRevision(n => n + 1)} />
+            <StaffBookAccess key={`books-${accountRevision}`} currentUser={currentUser} />
+            <StaffPasswordRecovery key={`password-${accountRevision}`} currentUser={currentUser} />
           </div>}
           {tab === 'admin' && !secureAuth && (
             <div className="space-y-4 animate-fadeIn">

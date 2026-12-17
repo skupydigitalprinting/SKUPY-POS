@@ -145,3 +145,18 @@ test('a delayed finish can still commit after a pending status snapshot', async 
   assert.equal(f.res.body.uncertain, true)
   assert.equal(f.res.body.locked, undefined)
 })
+
+test('owner can set a numeric PIN later, without accepting empty or too-short PINs', async () => {
+  for (const pin of ['', '12345', '1234a5', '012345', '001234567']) {
+    const f = setup()
+    f.req.body.newPassword = pin
+    await f.run()
+    if (pin.startsWith('0')) {
+      assert.equal(f.res.statusCode, 200)
+      assert.equal(f.calls.find(c => c[0] === 'password')[2], pin)
+    } else {
+      assert.equal(f.res.statusCode, 400)
+      assert.deepEqual(f.calls, [])
+    }
+  }
+})

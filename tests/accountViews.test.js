@@ -17,6 +17,11 @@ test('self-contained account views restrict roles and expose labelled password a
     assert.ok(accounts.includes('value="staff"')); assert.ok(accounts.includes('value="admin"'))
     assert.equal(accounts.includes('value="owner"'), false)
     assert.ok(accounts.includes('autoComplete="new-password"'))
+    assert.match(accounts, /PIN login \(opsional\)/)
+    const pin = accounts.match(/<input[^>]*inputMode="numeric"[^>]*>/i)?.[0]
+    assert.ok(pin && !pin.includes('required'))
+    assert.doesNotMatch(accounts, /Konfirmasi password awal/i)
+    assert.match(accounts, /<input[^>]*autoComplete="current-password"[^>]*required/i)
     assert.equal(renderToStaticMarkup(React.createElement(ManagedAccounts, { ...props, currentUser: { role: 'staff' } })), '')
     const password = renderToStaticMarkup(React.createElement(SelfPasswordChange, { ...props, currentUser: { ...props.currentUser, role: 'staff' }, onSessionEnd: async () => {} }))
     assert.equal((password.match(/type="password"/g) || []).length, 3)

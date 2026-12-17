@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { isIP } from 'node:net'
-import { validNewPassword } from '../src/utils/passwordRules.js'
+import { validManagedPassword, validNewPassword } from '../src/utils/passwordRules.js'
 
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
 const object = value => value && typeof value === 'object' && !Array.isArray(value)
@@ -22,11 +22,13 @@ function parse(body, self) {
   if (body.action === 'list') return keys(body, ['action']) ? body : null
   if (body.action === 'status') return keys(body, ['action', 'operationId']) && uuid(body.operationId) ? body : null
   if (body.action === 'create') {
+    const initialPassword = body.initialPassword === undefined ? '' : body.initialPassword
     if (!keys(body, ['action', 'username', 'name', 'role', 'initialPassword', 'ownerPassword']) ||
         typeof body.username !== 'string' || !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(body.username.trim().toLowerCase()) ||
         !name(body.name) || !roles.includes(body.role) || !proof(body.ownerPassword) ||
-        !validNewPassword(body.initialPassword) || body.initialPassword === body.ownerPassword) return null
-    return { ...body, username: body.username.trim().toLowerCase(), name: body.name.trim() }
+        (initialPassword !== '' && !validManagedPassword(initialPassword)) ||
+        initialPassword === body.ownerPassword) return null
+    return { ...body, initialPassword, username: body.username.trim().toLowerCase(), name: body.name.trim() }
   }
   if (body.action === 'update') {
     const p = body.patch
@@ -140,7 +142,9 @@ function createHandler(d, self) {
       reservedAdminId = reservation.id
       if (await d.claimAccount(actor, operationId) !== true) return uncertain()
       // Once claimed, no retry or email lookup may repeat/adopt an uncertain Auth write.
-      const authId = await d.createAuthAccount(operationId, body.initialPassword)
+      // A deferred PIN gets an unshared, random Auth credential. Only the owner
+      // can set a usable password through the normal staff reset flow.
+      const authId = await d.createAuthAccount(operationId, body.initialPassword || randomBytes(32).toString('hex'))
       if (!uuid(authId)) return uncertain()
       const finished = await d.finishAccount(actor, operationId, authId)
       return completed(finished) ? success(finished) : reconcile()

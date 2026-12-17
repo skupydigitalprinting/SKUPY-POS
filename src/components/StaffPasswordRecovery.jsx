@@ -4,7 +4,7 @@ import { authSession } from '../lib/authRuntime'
 import { supabase, getDataClient } from '../lib/supabase'
 import { createStaffRecoveryClient } from '../lib/staffRecoveryClient'
 import { Button } from './ui'
-import { validNewPassword } from '../utils/passwordRules'
+import { validManagedPassword } from '../utils/passwordRules'
 
 export default function StaffPasswordRecovery({ currentUser }) {
   const [dataClient] = useState(getDataClient)
@@ -35,7 +35,8 @@ export default function StaffPasswordRecovery({ currentUser }) {
   const submit = async event => {
     event.preventDefault()
     if (busy) return
-    if (!validNewPassword(newPassword)) { setResult({ ok: false, error: 'Password minimal 12 karakter dan maksimal 72 byte.' }); return }
+    if (!validManagedPassword(newPassword)) { setResult({ ok: false, error: 'Gunakan PIN minimal 6 angka atau password minimal 12 karakter, maksimal 72 byte.' }); return }
+    if (newPassword === ownerPassword) { setResult({ ok: false, error: 'Gunakan PIN atau password yang berbeda dari password owner.' }); return }
     if (newPassword !== confirmation) { setResult({ ok: false, error: 'Konfirmasi password tidak cocok.' }); return }
     setBusy(true); setResult(null)
     try {
@@ -60,12 +61,13 @@ export default function StaffPasswordRecovery({ currentUser }) {
       <input id="reset-owner-password" type="password" autoComplete="current-password" value={ownerPassword} onChange={e => setOwnerPassword(e.target.value)} required maxLength={1024} disabled={busy} className={inputClass} style={inputStyle} />
     </div>
     <div>
-      <label htmlFor="reset-new-password" className="block text-xs mb-2">Password baru staf</label>
-      <input id="reset-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required minLength={12} maxLength={72} disabled={busy} className={inputClass} style={inputStyle} />
+      <label htmlFor="reset-new-password" className="block text-xs mb-2">PIN atau password baru staf</label>
+      <input id="reset-new-password" type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} required minLength={6} maxLength={72} disabled={busy} className={inputClass} style={inputStyle} />
+      <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>PIN minimal 6 angka atau password minimal 12 karakter.</p>
     </div>
     <div>
-      <label htmlFor="reset-confirm-password" className="block text-xs mb-2">Konfirmasi password baru</label>
-      <input id="reset-confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={e => setConfirmation(e.target.value)} required minLength={12} maxLength={72} disabled={busy} className={inputClass} style={inputStyle} />
+      <label htmlFor="reset-confirm-password" className="block text-xs mb-2">Konfirmasi PIN atau password baru</label>
+      <input id="reset-confirm-password" type="password" autoComplete="new-password" value={confirmation} onChange={e => setConfirmation(e.target.value)} required minLength={6} maxLength={72} disabled={busy} className={inputClass} style={inputStyle} />
     </div>
     {result && <p role="status" className="text-sm break-words" style={{ color: result.ok ? 'var(--green)' : 'var(--red)' }}>{result.ok ? 'Password staf berhasil diganti. Staf harus login kembali.' : result.error}</p>}
     <Button type="submit" variant="primary" disabled={busy || !target}>

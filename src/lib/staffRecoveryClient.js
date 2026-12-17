@@ -1,8 +1,10 @@
+import { validManagedPassword } from '../utils/passwordRules.js'
+
 export function createStaffRecoveryClient({ auth, fetchImpl = globalThis.fetch, isCurrent = () => true }) {
   const denied = () => ({ ok: false, error: 'Reset belum berhasil. Periksa akun, password owner, dan koneksi.' })
   const uncertain = () => ({ ok: false, uncertain: true, error: 'Status reset belum dapat dipastikan. Hubungi pengelola sistem sebelum mencoba lagi.' })
   return async (targetAdminId, ownerPassword, newPassword) => {
-    if (!isCurrent() || !targetAdminId || !ownerPassword || !validNewPassword(newPassword)) return denied()
+    if (!isCurrent() || !targetAdminId || !ownerPassword || !validManagedPassword(newPassword) || newPassword === ownerPassword) return denied()
     let dispatched = false
     try {
       const { data, error } = await auth.getSession()
@@ -26,4 +28,3 @@ export function createStaffRecoveryClient({ auth, fetchImpl = globalThis.fetch, 
     } catch { return dispatched ? uncertain() : denied() }
   }
 }
-import { validNewPassword } from '../utils/passwordRules.js'

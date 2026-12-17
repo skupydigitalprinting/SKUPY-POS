@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
-import { validNewPassword } from '../src/utils/passwordRules.js'
+import { validManagedPassword } from '../src/utils/passwordRules.js'
 
 export function createPasswordRecoveryHandler(options = {}) {
   const unavailable = { error: 'Reset password belum tersedia. Silakan coba lagi.' }
@@ -27,7 +27,7 @@ export function createPasswordRecoveryHandler(options = {}) {
     const { targetAdminId, ownerPassword, newPassword } = req.body || {}
     if (typeof targetAdminId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(targetAdminId) ||
         typeof ownerPassword !== 'string' || !ownerPassword || ownerPassword.length > 1024 ||
-        !validNewPassword(newPassword) || newPassword === ownerPassword) return res.status(400).json({ error: 'Gunakan minimal 12 karakter, maksimal 72 byte, dan berbeda dari password owner.' })
+        !validManagedPassword(newPassword) || newPassword === ownerPassword) return res.status(400).json({ error: 'Gunakan PIN minimal 6 digit atau password minimal 12 karakter, berbeda dari password owner.' })
     let begun = false
     try {
       const ip = options.getClientIp(req)
