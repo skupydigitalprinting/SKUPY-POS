@@ -1,30 +1,17 @@
 import React, { useState } from 'react'
-import { ArrowLeft, Camera, Copy, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Copy, MessageCircle } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { progressUrl } from '../utils/invoiceShare'
 import { modes, stages, Progress, Timeline } from './ProductionTrack'
 import { OrderDeadline } from './ProductionDeadline'
 import { OrderDesigner } from './DesignTeam'
 
-async function compress(file) {
-  const image = await createImageBitmap(file)
-  try {
-    const canvas = document.createElement('canvas')
-    const scale = Math.min(1,1200/Math.max(image.width,image.height))
-    canvas.width = Math.round(image.width*scale)
-    canvas.height = Math.round(image.height*scale)
-    canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
-    for (const quality of [.83,.65,.45,.28]) {
-      const data = canvas.toDataURL('image/jpeg',quality)
-      if (data.startsWith('data:image/jpeg;') && data.length<400000) return data
-    }
-    throw new Error()
-  } finally { image.close() }
-}
+import ProductionPhoto from './ProductionPhoto'
+import { photoRecord } from '../utils/productionPhoto'
 
 export function Editor({ order, current, back, saved, worker = false, designer, onAssigned, deadline, onDeadline }) {
   const [mode,setMode] = useState('jersey')
-  const [photo,setPhoto] = useState('')
+  const [photo,setPhoto] = useState(null)
   const [note,setNote] = useState('')
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
@@ -33,27 +20,19 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
   const steps = stages(job.mode)
   const url = job.token ? progressUrl(job.token) : ''
   const phone = (order.customerPhone || '').replace(/\D/g,'').replace(/^0/,'62')
-  async function choose(e) {
-    const file = e.target.files[0]
-    if (!file) return
-    e.target.value=''
-    setPhoto('')
+  function selectPhoto(value) {
+    setPhoto(value)
     setMessage('')
-    setBusy(true)
-    try { setPhoto(await compress(file)) }
-    catch { setMessage('Foto tidak terbaca atau terlalu besar. Pilih JPG atau PNG lain.') }
-    finally { setBusy(false) }
   }
   async function submit() {
     if (!photo || busy) return
     setBusy(true)
     try {
-      const {data,error} = await getDataClient().rpc(worker ? 'production_finish' : 'production_step',{
-        oid:order.id,kind:job.mode,idx:index,jpeg:photo.split(',')[1],note:note.trim(),
-      })
+      const {data,error} = await getDataClient().rpc('production_record_photo',
+        photoRecord(order.id,job.mode,index,photo,note))
       if (error || !data) throw new Error()
       saved(data)
-      setPhoto('')
+      setPhoto(null)
       setNote('')
       setMessage(steps[index]+' tersimpan.')
     } catch { setMessage('Penyimpanan belum terkonfirmasi. Kembali ke daftar dan muat ulang sebelum mencoba lagi.') }
@@ -74,13 +53,9 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
       <div className="space-y-4">
         {steps[index] && <section className="pt-panel space-y-3">
           <h3>Foto wajib · {steps[index]}</h3>
-          <label className="pt-upload">
-            <input type="file" className="sr-only" disabled={busy} accept="image/*" onChange={choose}/>
-            {photo && <img alt="Pratinjau" className="max-h-52 rounded-xl" src={photo}/>}
-            <span className="flex items-center gap-2"><Camera size={18}/>{photo?'Ganti foto':'Ambil atau pilih foto'}</span>
-          </label>
+          <ProductionPhoto stage={steps[index]} photo={photo} onChange={selectPhoto} busy={busy} setBusy={setBusy}/>
           <input disabled={busy} placeholder="Catatan untuk pelanggan (opsional)" maxLength={240} value={note} onChange={e=>setNote(e.target.value)}/>
-          <p>Foto dan catatan terlihat oleh siapa pun yang memiliki tautan. Pastikan tidak ada data pribadi.</p>
+          <p>Foto dan catatan terlihat di link pelanggan setelah disimpan. Nama pengunggah hanya untuk tim internal.</p>
           <button className="pt-primary w-full" disabled={!photo || busy} onClick={submit}>
             {busy?'Memproses…':steps[index+1]?'Simpan & lanjut ke '+steps[index+1]:'Selesaikan produksi'}</button>
         </section>}

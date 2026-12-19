@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Check, X, ZoomIn } from 'lucide-react'
 import CustomerStatus from './CustomerStatus'
+import { photoTime } from '../utils/productionPhoto'
 import './production.css'
 
 export const modes = { jersey: 'Produksi Jersey', press: 'Print Press Saja' }
@@ -56,12 +57,15 @@ export function Timeline({ job }) {
     {error && <p role="alert">{error}</p>}
     <ol>{stages(job.mode).map((name,i) => {
       const entry = job.history[i]
+      const details = job.photos?.[i]
       const active = i === job.history.length
       return <li className={entry ? 'done' : active ? 'current' : ''} key={name}>
         <span>{entry ? <Check size={15}/> : i+1}</span>
         <div className="flex-1 min-w-0"><b>{name}</b>
           {active && <p>Sedang berlangsung</p>}
-          {entry && <><p>{new Date(entry.at).toLocaleString('id-ID',{ dateStyle:'medium', timeStyle:'short' })}</p>
+          {entry && <><p>{photoTime(entry.at)}</p>
+            {details && <p className="break-words">{details.by} · {details.source==='camera'
+              ? 'Kamera · Diambil '+photoTime(details.takenAt) : 'Galeri'}</p>}
             <div className="break-words">{entry.note}</div></>}
         </div>
         {entry && <button disabled={loading!==null} onClick={()=>show(i)} aria-label={'Lihat foto '+name}>

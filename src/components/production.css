@@ -10,7 +10,7 @@
   border-radius:13px; padding:10px 14px; min-height:42px; transition:.2s;
 }
 .pt-root input:not([type=file]),.pt-root .pt-primary {width:100%}
-.pt-root :is(button,a):hover,.pt-upload:focus-within {border-color:#aa8eff; transform:translateY(-2px)}
+.pt-root :is(button,a):hover {border-color:#aa8eff; transform:translateY(-2px)}
 .pt-root button:disabled {opacity:.48;cursor:default;transform:none}
 .pt-root :is(.pt-primary,[aria-pressed=true]) {background:linear-gradient(110deg,#6340cc,#8041de);font-weight:700;color:white}
 .pt-root p {color:var(--text-secondary);font-size:13px}
@@ -29,7 +29,15 @@
 .pt-meter {overflow:hidden;border-radius:20px;height:8px;background:#ffffff1a;margin-top:16px}
 .pt-meter i {display:block;height:100%;border-radius:inherit;transition:width .7s ease;
   background:linear-gradient(100deg,#9981ff,#62e7d1,#b8fff1,#9981ff);background-size:200% 100%;transform-origin:left;animation:pt-fill .65s ease-out,pt-shine 4s linear infinite}
-.pt-upload {display:grid;justify-items:center;gap:12px;cursor:pointer;background:#9066ff0e;color:#c9b6ff;border:1px dashed #9875fc88;border-radius:16px;padding:24px 10px}
+.pt-photo-actions {display:grid;grid-template-columns:1.25fr 1fr;gap:8px}
+.pt-root .pt-photo-actions button {min-height:50px;padding:10px 5px;font-weight:600}
+.pt-preview {border-radius:14px;overflow:hidden;background:#090912;border:1px solid var(--border-strong)}
+.pt-preview img {width:100%;max-height:36dvh;object-fit:contain}
+.pt-preview figcaption {padding:8px 12px;color:#d6d6ee;font-size:12px}
+.pt-camera {margin:auto;width:min(95vw,500px);max-height:96dvh;padding:14px;color:white;background:#181824;border-radius:20px;border:1px solid #ffffff20}
+.pt-camera::backdrop {background:#060611ef}
+.pt-camera video {display:block;width:100%;min-height:min(38dvh,280px);max-height:calc(96dvh - 150px);object-fit:contain}
+@media(max-width:360px){.pt-photo-actions{grid-template-columns:1fr}}
 .pt-panel li {display:flex;align-items:flex-start;gap:14px;position:relative;padding-bottom:21px;color:#a3a3bb}
 .pt-panel ol {margin-top:20px}
 .pt-panel li:last-child {padding-bottom:0}
@@ -48,7 +56,6 @@
 @keyframes pt-pulse {50%{box-shadow:0 0 0 7px #926aff33}}
 @media(prefers-reduced-motion:reduce){.pt-root *{animation:none!important;transition:none!important}}
 .pt-root button.pt-primary {background:linear-gradient(110deg,#6340cc,#8041de);min-height:48px}
-.pt-root .pt-upload {min-height:100px;align-content:center}
 .pt-root input:not([type=file]) {font-size:16px}
 .pt-root input::placeholder {color:#aaa9bd;opacity:1}
 .pt-root .pt-hero.flex {display:flex}

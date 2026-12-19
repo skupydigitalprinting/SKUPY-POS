@@ -28,8 +28,59 @@ async function setup(t) {
   const track = (token,step=null)=>run('production_track($1,$2)',[token,step],'cashier','anon')
   const start = (oid,mode,photo=jpeg,idx=0)=>run("production_step($1,$2,$3,$4,'')",[oid,mode,idx,photo])
   const migrate = ()=>install('026_checkout_tracking')
-  return {db,migrate,checkout,link,track,start,run}
+  return {db,migrate,checkout,link,track,start,run,install}
 }
+
+test('production photos record the verified uploader, source and shutter time only for the internal timeline',async t=>{
+  const {db,migrate,checkout,link,track,run,install,start}=await setup(t)
+  await migrate()
+  const old=(await checkout(814)).result
+  const oldToken=await link(old)
+  await start(old.id,'press')
+  const before=await track(oldToken)
+  await install('027_production_camera')
+  assert.deepEqual(await track(oldToken),before)
+  assert.equal(await track(oldToken,0),jpeg)
+  const order=(await checkout()).result
+  const token=await link(order)
+  const when=new Date(Date.now()-30000).toISOString()
+  const submit=(n,source,time,who='cashier',role='authenticated',photo=jpeg)=>
+    run('production_record_photo($1,$2,$3,$4,$5,$6,$7)',[order.id,'jersey',n,photo,'ok',source,time],who,role)
+  for(const attempt of [
+    ()=>submit(0,'camera',when,'cashier','anon'),()=>submit(0,'camera',when,'foreign'),
+    ()=>submit(0,'gallery',when),()=>submit(0,'camera',null),()=>submit(0,'other',null),
+    ()=>submit(0,'camera',when,'cashier','authenticated','bad'),
+  ]) await assert.rejects(attempt())
+  assert.equal(await track(token,0),null)
+  const first=await submit(0,'camera',when)
+  assert.equal(first.token,token)
+  assert.equal(first.photos[0].source,'camera')
+  assert.equal(new Date(first.photos[0].takenAt).toISOString(),when)
+  assert.ok(first.photos[0].by)
+  await assert.rejects(submit(0,'camera',when))
+  await assert.rejects(submit(2,'gallery',null,'foreign'))
+  assert.equal(await submit(1,'gallery',null,'foreign'),true)
+  await assert.rejects(submit(1,'gallery',null,'foreign'))
+  const overview=await run('production_overview($1)',[[order.id]])
+  const job=overview.jobs[order.id]
+  const names=(await db.query('select id,name from public.admins')).rows
+  assert.equal(job.photos[1].by,names.find(a=>a.id===actors.foreign.admin).name)
+  assert.equal(job.photos[0].by,names.find(a=>a.id===actors.cashier.admin).name)
+  assert.equal(job.photos[1].source,'gallery')
+  assert.equal(job.photos[1].takenAt,null)
+  assert.equal(job.history.length,2)
+  assert.deepEqual((await run('production_list($1)',[[order.id]],'foreign')), {})
+  const publicJob=await track(token)
+  assert.deepEqual(publicJob.history,job.history)
+  assert.deepEqual(Object.keys(publicJob.history[1]).sort(),['at','note'])
+  assert.equal(publicJob.photos,undefined)
+  assert.equal(await track(token,1),jpeg)
+  const records=(await db.query('select step,operator_id,uploaded_by from pos_security.production_photos where order_id=$1 order by step',[order.id])).rows
+  assert.equal(records[0].operator_id,null)
+  assert.equal(records[0].uploaded_by,actors.cashier.admin)
+  assert.equal(records[1].operator_id,actors.foreign.admin)
+  assert.equal(records[1].uploaded_by,actors.foreign.admin)
+})
 
 test('a committed sale has one waiting link, never a fabricated stage or premature assignment',async t=>{
   const {db,migrate,checkout,link,track,start,run}=await setup(t)
