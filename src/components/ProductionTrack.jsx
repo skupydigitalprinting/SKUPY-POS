@@ -12,9 +12,11 @@ export function stages(mode) {
 // Public read uses only the project anon key, even on a logged-in cashier's phone.
 async function read(ticket, picture, signal) {
   const apikey = import.meta.env.VITE_SUPABASE_ANON_KEY
-  const response = await fetch(import.meta.env.VITE_SUPABASE_URL + '/rest/v1/rpc/production_track', {
+  const isUpdate=typeof picture==='string'
+  const rpc=isUpdate?'production_update_photo':'production_track'
+  const response = await fetch(import.meta.env.VITE_SUPABASE_URL + '/rest/v1/rpc/'+rpc, {
     method: 'POST', headers: { apikey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ticket, picture }), signal, cache: 'no-store',
+    body: JSON.stringify(isUpdate?{ticket,photo_id:picture}:{ticket,picture}), signal, cache: 'no-store',
   })
   if (!response.ok) throw new Error()
   return response.json()
@@ -28,7 +30,7 @@ export function Progress({ job }) {
     <div className="flex items-center justify-between gap-3">
       <div><small>{modes[job.mode]}</small>
         <h2 key={count}>{steps[count] ? 'Tahap ' + steps[count] : 'Produksi selesai'}</h2>
-        <p>{count} dari {steps.length} tahap terdokumentasi</p>
+        <p>{count} dari {steps.length} tahap selesai</p>
       </div>
       <strong>{percent}%</strong>
     </div>
@@ -38,7 +40,7 @@ export function Progress({ job }) {
   </header>
 }
 
-export function Timeline({ job }) {
+export function Timeline({ job,updates=[] }) {
   const [photo,setPhoto] = useState(null)
   const [error,setError] = useState('')
   const [loading,setLoading] = useState(null)
@@ -63,6 +65,14 @@ export function Timeline({ job }) {
         <span>{entry ? <Check size={15}/> : i+1}</span>
         <div className="flex-1 min-w-0"><b>{name}</b>
           {active && <p>Sedang berlangsung</p>}
+          {updates.filter(x=>x.step===i).map(x=><div key={x.id} className="pt-interim">
+            <button disabled={loading!==null} onClick={()=>show(x.id)}>
+              <ZoomIn size={15}/>{loading===x.id?'Memuat…':'Foto proses'}
+            </button>
+            <p>{photoTime(x.at)}</p>
+            <p>{x.by} · {x.source==='camera'?'Kamera · Diambil '+photoTime(x.takenAt):'Galeri'}</p>
+            {x.note}
+          </div>)}
           {entry && <><p>{photoTime(entry.at)}</p>
             {details && <p className="break-words">{details.by} · {details.source==='camera'
               ? 'Kamera · Diambil '+photoTime(details.takenAt) : 'Galeri'}</p>}
@@ -84,21 +94,29 @@ export default function ProductionTrack({ ticket }) {
   const [error,setError] = useState('')
   useEffect(()=>{
     const controller = new AbortController()
-    let timer
+    let timer,loading=false
     async function update() {
+      if(loading || document.hidden) return
+      clearTimeout(timer)
+      loading=true
+      let delay=5000
       try {
         const data = await read(ticket,null,controller.signal)
         if (controller.signal.aborted) return
         setJob(data && {...data,token:ticket})
+        if(!data?.mode || data.history.length===stages(data.mode).length) delay=20000
         setError('')
       } catch {
         if (controller.signal.aborted) return
+        delay=20000
         setError('Koneksi terputus. Mencoba lagi dalam 20 detik.')
       }
-      if (!controller.signal.aborted) timer=setTimeout(update,20000)
+      loading=false
+      if (!controller.signal.aborted) timer=setTimeout(update,delay)
     }
     update()
-    return ()=>{ controller.abort(); clearTimeout(timer) }
+    document.addEventListener('visibilitychange',update)
+    return ()=>{ controller.abort(); clearTimeout(timer);document.removeEventListener('visibilitychange',update) }
   },[ticket])
   return <CustomerStatus job={job} error={error} read={read} steps={job?stages(job.mode):[]}
     mode={job && modes[job.mode]}/>

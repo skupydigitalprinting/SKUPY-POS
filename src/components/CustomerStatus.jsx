@@ -2,10 +2,11 @@ import React, {useEffect, useState} from 'react'
 import {Check, CircleCheck, ZoomIn, X, MessageCircle, Camera, Printer, ArrowUpRight,
   ScanLine, PenTool, Shirt, Scissors, PackageCheck, ClipboardCheck, Sparkles, Clock3, Wallet, ImageOff} from 'lucide-react'
 import {formatRupiah} from '../utils/helpers'
+import ProductionGallery from './ProductionGallery'
 import './customer.css'
 
 const captions = {Order:'Pesanan diterima',Desain:'Desain sedang dibuat',Cetak:'Sedang dicetak',
-  Press:'Proses press',Cutting:'Kain sedang dipotong',Jahit:'Sedang dijahit',
+  Press:'Proses press',Cutting:'Kain sedang dipotong',Jahit:'Jersey sedang dijahit',
   Finishing:'Pengecekan akhir',Selesai:'Menyiapkan pesanan'}
 const icons = {Order:ClipboardCheck,Desain:PenTool,Cetak:Printer,Press:ScanLine,Cutting:Scissors,
   Jahit:Shirt,Finishing:Sparkles,Selesai:PackageCheck}
@@ -101,10 +102,19 @@ function Receipt({job}) {
 }
 
 export default function CustomerStatus({job,error,read,steps,mode}){
+  const [view,setView]=useState(null)
   const count=job?.history?.length || 0
   const waiting=job && !job.mode
   const percent=steps.length?Math.round(count*100/steps.length):0
   const current=steps[count]
+  const updates=job?.updates || []
+  const latest=updates.at(-1)?.step
+  const galleryStep=view && view.token===job?.token && updates.some(x=>x.step===view.step)?view.step:latest
+  const hasGallery=!!steps[galleryStep]
+  function openGallery(step){
+    setView(step===latest?null:{token:job.token,step})
+    requestAnimationFrame(()=>document.querySelector('.ct-album')?.scrollIntoView({block:'start'}))
+  }
   return <main className="ct-page" lang="id">
     <div className="ct-wrap">
       <header className="ct-top"><div><img src="/skupy-logo.png" width="38" height="38" alt=""/>
@@ -114,7 +124,7 @@ export default function CustomerStatus({job,error,read,steps,mode}){
       {error && <p role="alert" className="ct-notice">{error}</p>}
       {!job && !error && <section className="ct-panel ct-notice" role="status">
         {job===null?'Tautan tidak tersedia. Hubungi admin untuk meminta tautan terbaru.':'Memuat progres pesanan…'}</section>}
-      {job && <div className="ct-grid">
+      {job && <div className={'ct-grid'+(hasGallery?' ct-with-gallery':'')}>
         <section className="ct-hero" aria-live="polite">
           {waiting?<ClipboardCheck className="ct-printer" strokeWidth={1.35}/>:
             job.mode==='jersey'?<Jersey/>:<Printer className="ct-printer" strokeWidth={1.35}/>}
@@ -124,6 +134,11 @@ export default function CustomerStatus({job,error,read,steps,mode}){
           <div className="ct-bar" role="progressbar" aria-label="Progres produksi" aria-valuenow={percent}>
             <i style={{width:percent+'%'}}/></div>
         </section>
+        {hasGallery && <div className="ct-album">
+          {galleryStep!==latest && <button className="ct-latest" onClick={()=>openGallery(latest)}>
+            Kembali ke foto {steps[latest]}</button>}
+          <ProductionGallery key={job.token+galleryStep} step={galleryStep} job={job} stage={steps[galleryStep]} read={read}/>
+        </div>}
         {waiting ? <section className="ct-panel ct-wait">
           <div className="ct-panelTitle"><h2><Camera size={18}/>Dokumentasi produksi</h2></div>
           <p>Foto dan tahapan pengerjaan akan muncul di sini setelah tim kami mengunggah foto pertama.</p>
@@ -134,13 +149,16 @@ export default function CustomerStatus({job,error,read,steps,mode}){
           <ol>{steps.map((name,i)=>{
             const entry=job.history[i]
             const active=i===count
+            const total=updates.filter(x=>x.step===i).length
             const Icon=icons[name]
             return <li key={name} aria-current={active?'step':undefined} className={entry?'ct-done':active?'ct-now':'ct-next'}>
               <span className="ct-dot">{entry?<Check size={17} strokeWidth={3}/>:<Icon size={16}/>}</span>
               <div className="ct-stage"><strong>{active && name==='Selesai'?'Cek akhir':name}</strong>
                 {entry && <><time dateTime={entry.at}>{when(entry.at)}</time>{entry.note && <p>{entry.note}</p>}</>}
               </div>
-              {entry && <StagePhoto job={job} index={i} name={name} read={read} latest={i===count-1}/>}
+              {total>0 ? <button className="ct-photo" aria-label={'Lihat galeri '+name} onClick={()=>openGallery(i)}>
+                <Camera size={15}/>{total+(entry?1:0)} foto</button> :
+                entry && <StagePhoto job={job} index={i} name={name} read={read} latest={!hasGallery && i===count-1}/>}
               {active && <span className="ct-badge"><i/>Sedang diproses</span>}
             </li>
           })}</ol>

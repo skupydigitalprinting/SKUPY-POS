@@ -71,3 +71,30 @@
   .design-report thead {font-size:11px}
   .design-report tbody {font-size:13px}
 }
+
+.pt-root .pt-upload {padding:clamp(13px,3vw,20px)}
+.pt-upload h3+span,.pt-log {color:var(--text-secondary);font-size:12px}
+.pt-upload .pt-preview {position:relative}
+.pt-upload .pt-preview img {max-height:min(32dvh,310px);min-height:130px}
+.pt-upload .pt-preview figcaption {display:flex;align-items:center;gap:6px;position:absolute;left:8px;bottom:8px;background:#10101cdb;color:white;border-radius:9px;padding:5px 8px;font-size:11px}
+.pt-root .pt-retake {display:flex;gap:10px;flex-wrap:wrap}
+.pt-root .pt-retake button {flex:1;min-height:42px;font-size:12px;padding:7px}
+.pt-root button.pt-update {background:linear-gradient(110deg,#7354d9,#743edc);gap:12px;padding:12px}
+.pt-update small {display:block;font-size:12px;color:#f4efff;font-weight:400}
+.pt-root button.pt-finish {width:100%;min-height:48px;background:#18302e;border-color:#386458;color:#91f2d6;font-weight:600;font-size:14px}
+.pt-root .pt-sent {color:#74e7c5;font-weight:600;animation:pt-rise .3s}
+.pt-log {display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.pt-log span:last-child {display:inline-flex;align-items:center;gap:5px}
+.pt-interim {padding:10px 0;border-bottom:1px solid var(--border-strong);overflow-wrap:anywhere}
+.pt-root .pt-interim button {font-size:12px;min-height:40px;padding:6px 10px}
+.pt-confirm {max-width:390px;padding:18px}
+.pt-confirm img {width:100%;object-fit:contain;max-height:35dvh;background:#090912;border-radius:12px}
+.pt-root .pt-confirm p {color:#d8d6ec}
+.pt-root .pt-panel li>span {flex:none}
+@media(max-width:460px){
+  .pt-root .pt-hero {padding:15px}
+  .pt-root .pt-hero strong {font-size:24px}
+  .pt-root .pt-finish {padding-inline:6px}
+  .pt-root .pt-panel li {gap:8px}
+  .pt-root .pt-photo-actions {grid-template-columns:1.2fr 1fr}
+}

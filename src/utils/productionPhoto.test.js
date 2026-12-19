@@ -22,3 +22,16 @@ test('only the compressed image and capture metadata go into the authenticated u
   assert.equal(gallery.source,'gallery')
   assert.equal(gallery.taken_at,null)
 })
+
+test('gallery orders updates, appends the separate final photo and never mixes stages',async()=>{
+  const {stagePhotos}=await import('./productionPhoto.js')
+  const job={history:[{at:'09:00'}],updates:[
+    {id:'photo1',step:1,at:'10:00',note:'draft'},{id:'photo2',step:1,at:'10:01',note:'warna'},
+    {id:'photo3',step:2,at:'11:00'}]}
+  assert.deepEqual(stagePhotos(job,1).map(p=>p.picture),['photo1','photo2'])
+  job.history.push({at:'10:30',note:'akhir'})
+  const photos=stagePhotos(job,1)
+  assert.deepEqual(photos.map(p=>p.picture),['photo1','photo2',1])
+  assert.equal(photos[2].note,'akhir')
+  assert.equal(stagePhotos({history:[{at:'09:00'}]},0)[0].picture,0)
+})

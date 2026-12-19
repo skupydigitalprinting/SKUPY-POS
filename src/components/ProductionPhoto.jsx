@@ -112,10 +112,10 @@ export default function ProductionPhoto({ stage, photo, onChange, busy, setBusy 
     {live && <CameraDialog stage={stage} close={close} accept={onChange}/>}
     {photo && <figure className="pt-preview">
       <img src={photo.url} alt={'Pratinjau foto ' + stage}/>
-      <figcaption>{photo.takenAt ? 'Kamera · '+photoTime(photo.takenAt) : 'Galeri · Waktu unggah dicatat saat disimpan'}</figcaption>
+      <figcaption>{photo.takenAt ? <><Camera size={14}/>{photoTime(photo.takenAt)}</> : <><ImagePlus size={14}/>Galeri</>}</figcaption>
     </figure>}
-    <div className="pt-photo-actions">
-      <button type="button" className="pt-primary" disabled={busy} onClick={camera}>
+    <div className={'pt-photo-actions'+(photo?' pt-retake':'')}>
+      <button type="button" className={photo?'':'pt-primary'} disabled={busy} onClick={camera}>
         {photo ? <RotateCcw size={18}/> : <Camera size={20}/>}{photo ? 'Foto Ulang' : 'Buka Kamera'}
       </button>
       <button type="button" disabled={busy} onClick={()=>gallery.current.click()}>

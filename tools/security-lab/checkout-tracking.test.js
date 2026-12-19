@@ -136,3 +136,112 @@ test('existing tokens survive, access follows the sale and a stale preview canno
   assert.equal(await track(old.token),null)
   await assert.rejects(link(r),{code:'42501'})
 })
+
+async function progressSetup(t) {
+  const context=await setup(t)
+  const {migrate,install,run,checkout,start,link}=context
+  await migrate()
+  await install('027_production_camera')
+  const r=(await checkout()).result
+  const token=await link(r)
+  await start(r.id,'jersey')
+  await install('028_production_updates')
+  const post=({n=1,kind='jersey',step=1,photo=jpeg,note='proses',source='gallery',when=null,
+    actor='foreign',role='authenticated',oid=r.id}={})=>
+    run('production_add_update($1,$2,$3,$4,$5,$6,$7,$8)',[oid,kind,step,photo,note,source,when,id(9000+n)],actor,role)
+  const getPhoto=(ticket,photoId)=>run('production_update_photo($1,$2)',[ticket,photoId],'foreign','anon')
+  return {...context,post,getPhoto,r,token}
+}
+
+test('interim photos are repeatable, retry-safe, private to the ticket and never finish a design',async t=>{
+  const {db,link,checkout,run,track,post,getPhoto,token,r}=await progressSetup(t)
+  const other=await link((await checkout(823)).result)
+  const designer=async()=> (await run('production_designers($1)',[book],'owner')).find(d=>d.id===actors.foreign.admin)
+  const queue=()=>run('production_queue()',[],'foreign')
+  const pending=async()=> (await db.query('select stage,kind,admin_id from pos_security.push_pending')).rows
+  await run("production_device($1,'enable')",[{endpoint:'https://fcm.googleapis.com/send/test',
+    keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}}],'foreign')
+  const before=await track(token),report=await designer(),tasks=await queue(),push=await pending()
+  assert.equal(push[0].stage,'Desain')
+  assert.equal(before.history.length,1)
+  const first=await post()
+  assert.equal(first.length,1)
+  assert.deepEqual(await post(),first)
+  await assert.rejects(post({note:'changed'}))
+  const when=new Date(Date.now()-60_000).toISOString()
+  const secondPhoto=Buffer.concat([Buffer.from('ffd8ff','hex'),Buffer.alloc(500),Buffer.from('ffd9','hex')]).toString('base64')
+  const list=await post({n:2,note:'warna',source:'camera',when,photo:secondPhoto})
+  assert.equal(list.length,2)
+  assert.deepEqual(await queue(),tasks)
+  assert.deepEqual(await designer(),report)
+  assert.deepEqual(await pending(),push)
+  assert.equal(await track(token,1),null)
+  const job=await track(token)
+  assert.deepEqual(job.history,before.history)
+  assert.deepEqual(job.updates.map(x=>[x.step,x.note]),[[1,'proses'],[1,'warna']])
+  for (const x of job.updates) assert.deepEqual(Object.keys(x).sort(),['at','id','note','step'])
+  assert.equal(await getPhoto(token,list[0].id),jpeg)
+  assert.equal(await getPhoto(token,list[1].id),secondPhoto)
+  assert.equal(await getPhoto(other,list[0].id),null)
+  const internal=await run('production_update_history($1)',[r.id])
+  assert.ok(internal[1].by)
+  assert.equal(new Date(internal[1].takenAt).toISOString(),when)
+  assert.equal(internal[1].source,'camera')
+  assert.equal(await run("production_record_photo($1,'jersey',1,$2,'final','gallery',null)",[r.id,jpeg],'foreign'),true)
+  assert.equal((await designer()).completed,report.completed+1)
+  assert.equal((await queue()).jobs.length,0)
+  assert.deepEqual((await track(token)).updates,job.updates)
+  assert.equal((await track(token)).history[1].note,'final')
+  await assert.rejects(post({n:3}))
+  await assert.rejects(post({n:3,step:2}))
+  assert.equal((await post({n:3,step:2,actor:'cashier'})).length,3)
+  await db.query('update pos_security.production set customer_id=$1 where order_id=$2',[customer,r.id])
+  assert.equal(await track(token),null)
+  assert.equal(await getPhoto(token,list[0].id),null)
+  assert.deepEqual(await run('production_update_history($1)',[r.id]),[])
+  await assert.rejects(post({n:4,step:2,actor:'cashier'}))
+})
+
+test('updates reject unassigned or stale access, raw table reads and malformed photos',async t=>{
+  const {db,token,run,r,post,track,getPhoto}=await progressSetup(t)
+  for (const bad of [{role:'anon'},{kind:'press'},{step:2},{step:0},{step:null},{photo:null},{photo:'bad'},
+    {note:'x'.repeat(241)},{source:'other'},{source:'camera'},{when:new Date().toISOString()}])
+    await assert.rejects(post(bad))
+  await assert.rejects(run('production_update_history($1)',[r.id],'foreign','anon'))
+  for (const role of ['anon','authenticated'])
+    await assert.rejects(actorQuery(db,'select * from pos_security.production_updates',[],{role}))
+  await db.query('delete from pos_security.design_assignments where order_id=$1',[r.id])
+  await assert.rejects(post())
+  assert.equal((await track(token)).updates.length,0)
+  await post({actor:'cashier'})
+  assert.deepEqual(await run('production_update_history($1)',[r.id],'foreign'),[])
+  const photo=(await track(token)).updates[0]
+  await run("pos_apply_invoice_change($1,$2,$3,'cancel',$4)",[id(875),r.id,r.version,{reason:'Cancel'}])
+  assert.equal(await track(token),null)
+  assert.equal(await getPhoto(token,photo.id),null)
+})
+
+test('all assigned divisions can post multiple updates through the last step on both routes',async t=>{
+  const {db,token,r,checkout,link,run,start,track,post}=await progressSetup(t)
+  const press=(await checkout(819)).result
+  const pressTicket=await link(press)
+  await start(press.id,'press')
+  let n=10
+  for(const [kind,oid,ticket,divisions] of [
+    ['jersey',r.id,token,['Desain','Cetak','Press','Cutting + Jahit','Cutting + Jahit','Finishing','Selesai']],
+    ['press',press.id,pressTicket,['Desain','Cetak','Press','Selesai']]
+  ]){
+    for(const [i,division] of divisions.entries()){
+      await db.query('update pos_security.production_staff set division=$1 where admin_id=$2',[division,actors.foreign.admin])
+      const step=i+1
+      for(let j=0;j<2;j++) await post({n:n++,step,kind,oid})
+      const job=await track(ticket)
+      assert.equal(job.history.length,step)
+      assert.equal(job.updates.length,step*2)
+      assert.equal((await run('production_update_history($1)',[oid],'foreign')).length,2)
+      await run("production_record_photo($1,$2,$3,$4,'ok','gallery',null)",[oid,kind,step,jpeg],'foreign')
+    }
+    await assert.rejects(post({n:n++,kind,oid,step:divisions.length+1,actor:'cashier'}))
+    assert.equal((await track(ticket)).history.length,divisions.length+1)
+  }
+})

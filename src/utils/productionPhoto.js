@@ -54,3 +54,13 @@ export async function readPhoto(file) {
     return compressPhoto(image)
   } finally { URL.revokeObjectURL(src) }
 }
+
+// A numeric picture selects the existing stage completion photo. UUIDs are
+// progress photos available only through the same order's tracking ticket.
+export function stagePhotos(job,step) {
+  const photos=(job.updates || []).filter(item=>item.step===step)
+    .map(item=>({...item,picture:item.id}))
+  const end=job.history[step]
+  if (end) photos.push({...end,picture:step})
+  return photos
+}
