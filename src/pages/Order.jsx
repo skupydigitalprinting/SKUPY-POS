@@ -13,6 +13,7 @@ import {
   parseCurrency, toMoney,
 } from '../utils/helpers'
 import { exportTransactionsXLSX } from '../utils/excelExport'
+import { invoiceShareLabel } from '../utils/invoiceShare'
 import { Badge, Button, Input, ProductImage, EmptyState, CustomerPicker } from '../components/ui'
 import Modal from '../components/Modal'
 import InvoiceWorkflowDialog from '../components/InvoiceWorkflowDialog'
@@ -127,6 +128,7 @@ export default function Order({
   const [customTo, setCustomTo] = useState('')
   const [orderChanges, setOrderChanges] = useState([])
   const [menuFor, setMenuFor] = useState(null) // id baris yang menu "More"-nya terbuka
+  const [shareAction, setShareAction] = useState(null)
   const [search, setSearch] = useState('')
   // Edit Customer order: owner/admin semua; kasir hanya order miliknya.
   const [reassignTrx, setReassignTrx] = useState(null)
@@ -170,6 +172,7 @@ export default function Order({
       mq.addEventListener ? mq.addEventListener('change', upd) : mq.addListener(upd)
       return () => { mq.removeEventListener ? mq.removeEventListener('change', upd) : mq.removeListener(upd) }
     }, [])
+    const share = shareAction?.transaction === t ? shareAction : null
     // Satu sumber daftar aksi — dipakai dropdown maupun bottom sheet.
     const actions = [
       { icon: Eye, label: 'Lihat Detail', onClick: () => setViewTrx(t) },
@@ -177,7 +180,9 @@ export default function Order({
       ...(t.remaining > 0 ? [{ icon: Wallet, label: 'Bayar', color: '#10d98a', onClick: () => openPay(t) }] : []),
       ...(canEditOrderCustomer(t) ? [{ icon: UserCog, label: 'Edit Customer', color: '#38BDF8', onClick: () => { setReassignTrx(t); setReassignNewId('') } }] : []),
       { icon: Printer, label: 'Cetak Invoice', onClick: () => setPrintTrx(t) },
-      { icon: MessageCircle, label: 'WhatsApp', color: '#25d366', onClick: () => setPrintTrx({ ...t, autoShare: true }) },
+      { icon: MessageCircle, color: '#25d366', disabled: !share,
+        label: invoiceShareLabel(share?.mode, 'WhatsApp'),
+        onClick: () => { setPrintTrx(t); share.run() } },
       { icon: Trash2, label: 'Hapus / Batalkan', color: 'var(--red)', onClick: () => invoiceWorkflow ? setInvoiceAction({ id: t.id, mode: 'delete' }) : setDelConfirm(t) },
     ]
     if (sheet) {
@@ -202,6 +207,7 @@ export default function Order({
             {actions.map((a, i) => (
               <button
                 key={i}
+                disabled={a.disabled}
                 onClick={() => { onClose(); a.onClick() }}
                 className="w-full text-left px-4 py-3 text-sm font-semibold flex items-center gap-3 active:bg-white/[0.06]"
                 style={{ color: a.color || 'var(--text-primary)', borderTop: i === 0 ? '1px solid var(--border)' : 'none' }}
@@ -221,6 +227,7 @@ export default function Order({
           {actions.map((a, i) => (
             <button
               key={i}
+              disabled={a.disabled}
               onClick={() => { onClose(); a.onClick() }}
               className="w-full text-left px-3 py-2 text-xs font-semibold flex items-center gap-2 hover:bg-white/[0.04]"
               style={{ color: a.color || 'var(--text-primary)' }}
@@ -244,6 +251,7 @@ export default function Order({
     return () => { alive = false }
   }, [viewTrx, getOrderCustomerChanges])
   const [printTrx, setPrintTrx] = useState(null)
+  const invoiceTrx = printTrx || menuFor?.t
   const [payTrx, setPayTrx] = useState(null)
   const [payAmount, setPayAmount] = useState('')
   const [payMethod, setPayMethod] = useState('cash')
@@ -1684,10 +1692,11 @@ export default function Order({
       {/* Popover aksi "Lainnya" — satu instance, fixed, di atas semua card */}
       {menuFor && <ActionMenu t={menuFor.t} pos={menuFor} onClose={() => setMenuFor(null)} />}
 
-      {/* Print Invoice — lazy (html2canvas chunk hanya saat cetak) */}
-      {printTrx && (
+      {/* Only prepare the selected order, and keep its PNG when opening the preview. */}
+      {invoiceTrx && (
         <React.Suspense fallback={null}>
-          <Invoice transaction={printTrx} autoShare={printTrx.autoShare} storeInfo={storeInfo} onClose={() => setPrintTrx(null)} />
+          <Invoice transaction={invoiceTrx} background={!printTrx} onShareAction={setShareAction}
+            storeInfo={storeInfo} onClose={() => setPrintTrx(null)} />
         </React.Suspense>
       )}
     </div>

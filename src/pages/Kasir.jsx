@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, Tag, Receipt, Printer,
-  CheckCircle2, X, Package, User, Calendar, Star, MessageCircle,
+  CheckCircle2, X, Package, User, Calendar, Star, MessageCircle, Loader2,
 } from 'lucide-react'
 import { PAYMENT_METHODS } from '../data/dummyData'
 import {
@@ -9,6 +9,7 @@ import {
   getUnit, formatQty,
 } from '../utils/helpers'
 import { useCategories, ALL_CATEGORY } from '../hooks/useCategories'
+import { invoiceShareLabel } from '../utils/invoiceShare'
 import { Button, ProductImage, EmptyState } from '../components/ui'
 import AddCustomerModal from '../components/AddCustomerModal'
 import { DeadlineInput } from '../components/ProductionDeadline'
@@ -157,7 +158,8 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   })
   const [successTrx, setSuccessTrx] = useState(null)
   const [showInvoice, setShowInvoice] = useState(false)
-  const [autoShareWA, setAutoShareWA] = useState(false)
+  const [shareAction, setShareAction] = useState(null)
+  const invoiceShare = shareAction?.transaction === successTrx ? shareAction : null
   const [cartOpen, setCartOpen] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
@@ -1247,15 +1249,22 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
 
                 <div className="grid grid-cols-2 gap-2">
                   <button
-                    onClick={() => { setAutoShareWA(true); setShowInvoice(true) }}
-                    className="col-span-2 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold btn-press"
+                    disabled={!invoiceShare}
+                    onClick={() => { setShowInvoice(true); invoiceShare.run() }}
+                    className="col-span-2 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold btn-press disabled:opacity-70"
                     style={{ background:'linear-gradient(135deg,#15803d,#0f766e)',color:'#fff' }}
                   >
-                    <MessageCircle size={17} />
-                    {checkoutWorkflow ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp'}
+                    {invoiceShare ? <MessageCircle size={17} /> : <Loader2 size={17} className="animate-spin" />}
+                    {invoiceShareLabel(invoiceShare?.mode, checkoutWorkflow
+                      ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp')}
                   </button>
+                  {invoiceShare?.mode === 'clipboard' && (
+                    <p className="col-span-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      Tempel gambar di chat WhatsApp sebelum mengirim.
+                    </p>
+                  )}
                   <button
-                    onClick={() => { setAutoShareWA(false); setShowInvoice(true) }}
+                    onClick={() => setShowInvoice(true)}
                     className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"
                     style={{
                       background: 'var(--bg-card)',
@@ -1268,7 +1277,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     Print Invoice
                   </button>
                   <button
-                    onClick={() => { setSuccessTrx(null); setAutoShareWA(false) }}
+                    onClick={() => setSuccessTrx(null)}
                     className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"
                     style={{
                       background: isHutangSuccess
@@ -1290,14 +1299,15 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
         })()
       )}
 
-      {/* Invoice Modal — lazy (html2canvas chunk hanya saat cetak) */}
-      {showInvoice && successTrx && (
+      {/* Prepare only the confirmed checkout, before the cashier taps WhatsApp. */}
+      {successTrx && (
         <React.Suspense fallback={null}>
           <Invoice
             transaction={successTrx}
             storeInfo={storeInfo}
-            autoShare={autoShareWA}
-            onClose={() => { setShowInvoice(false); setAutoShareWA(false) }}
+            background={!showInvoice}
+            onShareAction={setShareAction}
+            onClose={() => setShowInvoice(false)}
           />
         </React.Suspense>
       )}

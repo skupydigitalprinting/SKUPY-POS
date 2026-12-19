@@ -3,17 +3,17 @@ import { X, Printer, FileText, MessageCircle, Loader2, Download, Plus, Minus, Ma
 import html2canvas from 'html2canvas'
 import { formatRupiah, formatDateTime, STATUS_MAP, downloadFile } from '../utils/helpers'
 import { STORE_INFO as DEFAULT_STORE } from '../data/dummyData'
-import { buildWaLink, copyToClipboard, isValidWA } from '../utils/whatsapp'
-import { invoiceLink, invoiceMessage } from '../utils/invoiceShare'
+import { copyToClipboard } from '../utils/whatsapp'
+import { useInvoiceShare } from '../hooks/useInvoiceShare'
+import { invoiceShareLabel } from '../utils/invoiceShare'
 import { drawTrackingFooter, trackingFooterHeight } from '../utils/invoiceTrackingQR'
-import { getDataClient, secureAuthEnabled } from '../lib/supabase'
 import Logo from './Logo'
 
 const PAYMENT_LABEL = {
   cash: 'Cash', transfer: 'Bank Transfer', qris: 'QRIS', hutang: 'Hutang / Tempo',
 }
 
-export default function Invoice({ transaction: t, onClose, storeInfo, autoShare = false }) {
+export default function Invoice({ transaction: t, onClose, storeInfo, background = false, onShareAction }) {
   const STORE_INFO = storeInfo || DEFAULT_STORE
   // Rekening bank: pakai SNAPSHOT pada transaksi (rekening admin pembuat saat
   // invoice dibuat) agar histori aman; fallback ke rekening toko bila kosong.
@@ -25,19 +25,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
   const issuerAddress = t.addressSnapshot || STORE_INFO.address
   const issuerPhone = t.phoneSnapshot || STORE_INFO.phone
   const printRef = useRef(null)
-  const [sharing, setSharing] = useState(false)
-  const [shareInfo, setShareInfo] = useState(null)
-  // Kept PNG blob untuk tombol "Lampirkan Invoice" fallback (tidak diupload ke storage)
-  const [pendingBlob, setPendingBlob] = useState(null)
-  const autoTriggered = useRef(false)
-  const activeShare = useRef(0)
-  useEffect(() => {
-    setPendingBlob(null)
-    setShareInfo(null)
-    setSharing(false)
-    autoTriggered.current = false
-    return () => { activeShare.current++ }
-  }, [t.id, t.version])
+  const [downloading, setDownloading] = useState(false)
   const status = STATUS_MAP[t.status]
   const isHutang = t.paymentMethod === 'hutang' || (t.remaining || 0) > 0
 
@@ -110,7 +98,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
   const fitWidth = () => setManualScale(null)
 
   /** Render the invoice DOM to a PNG blob — fully captured (no clipping). */
-  const renderInvoicePNG = async (trackingLink = null) => {
+  const renderInvoicePNG = React.useCallback(async (trackingLink = null, active = () => true) => {
     const node = printRef.current
     if (!node) throw new Error('Invoice belum siap')
 
@@ -133,12 +121,12 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
       const imgs = Array.from(node.querySelectorAll('img'))
       await Promise.all(imgs.map(img => img.complete
         ? Promise.resolve()
-        : new Promise(res => { img.onload = img.onerror = () => res() })))
+        : img.decode().catch(() => {})))
     } catch {}
-    // Two RAFs + delay kecil supaya layout & font benar-benar stabil sebelum capture
+    // Capture after layout. A closed menu must not render an obsolete invoice.
     await new Promise(r => requestAnimationFrame(r))
     await new Promise(r => requestAnimationFrame(r))
-    await new Promise(r => setTimeout(r, 220))
+    if (!active() || node !== printRef.current) return null
 
     // CRITICAL — use scrollWidth/scrollHeight to capture the ENTIRE invoice content,
     // not just what's currently visible inside the modal's scrollable preview area.
@@ -161,10 +149,8 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
       windowHeight: Math.max(height, window.innerHeight, document.documentElement.scrollHeight),
       scrollX: 0,
       scrollY: -window.scrollY,
-      onclone: (clonedDoc) => {
-        // In the cloned document, force the invoice to render at its full natural
-        // height with no parent constraints clipping it.
-        const clone = clonedDoc.getElementById('invoice-print')
+      onclone: (clonedDoc, clone) => {
+        // Use the cloned target, even when the offscreen invoice has no print id.
         if (clone) {
           clone.style.width = width + 'px'
           clone.style.minWidth = width + 'px'
@@ -183,6 +169,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
           parent.style.overflow = 'visible'
           parent.style.maxHeight = 'none'
           parent.style.height = 'auto'
+          parent.style.animation = 'none'
           parent.style.transform = 'none'   // netralkan scale preview → PNG full size
           parent.style.width = 'auto'
           parent = parent.parentElement
@@ -196,7 +183,13 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
     })
     if (!blob) throw new Error('Gagal membuat PNG')
     return blob
-  }
+  }, [])
+
+  const { file, mode, run, busy, info: shareInfo, setInfo: setShareInfo } =
+    useInvoiceShare(t, issuerName, renderInvoicePNG, onShareAction)
+  const sharing = busy || downloading
+  const shareTitle = invoiceShareLabel(mode, file?.link
+    ? 'Bagikan invoice dan progres via WhatsApp' : 'Bagikan invoice via WhatsApp')
 
   const handlePrint = () => {
     const content = printRef.current?.outerHTML || ''
@@ -218,124 +211,18 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
     setTimeout(() => { win.print(); win.close() }, 600)
   }
 
-  /**
-   * Send invoice via WhatsApp — simple & fast.
-   *
-   * Flow:
-   *   1. Generate PNG (in-memory blob)
-   *   2. Try Web Share API with file → user picks WhatsApp in OS share sheet,
-   *      file attached automatically. This is the ONLY browser-native way
-   *      to attach a file directly to WhatsApp.
-   *   3. If Web Share with files unsupported → open WhatsApp directly via wa.me
-   *      (customer number = direct chat, no number = pick contact),
-   *      and keep PNG blob in memory so user can press "Lampirkan Invoice"
-   *      button to download it as backup.
-   *
-   * Tidak ada upload ke Supabase Storage, tidak ada auto-download.
-   */
-  const handleWhatsApp = async () => {
-    if (sharing) return
-    autoTriggered.current = true
-    const request = ++activeShare.current
-    setSharing(true)
-    setPendingBlob(null)
-    setShareInfo({ kind: 'info', text: 'Membuat invoice...' })
-
-    const phone = t.customerPhone || ''
-    const hasValidPhone = !!phone && isValidWA(phone)
-    const filename = `Invoice-${t.invoiceNo}.png`
-
-    try {
-      const link = secureAuthEnabled ? await invoiceLink(getDataClient(), t) : null
-      if (request !== activeShare.current) return
-      const message = invoiceMessage(t, link, issuerName)
-      const blob = await renderInvoicePNG(link)
-      if (request !== activeShare.current) return
-      const file = new File([blob], filename, { type: 'image/png' })
-      const payload = {files: [file], title: `Invoice ${t.invoiceNo}`, text: message}
-      const note = secureAuthEnabled && !link ? ' Invoice lama ini belum memiliki tautan progres.' : ''
-
-      // 2. Web Share API with file — best UX (file attached automatically)
-      if (
-        typeof navigator !== 'undefined' &&
-        typeof navigator.canShare === 'function' &&
-        typeof navigator.share === 'function' &&
-        navigator.canShare(payload)
-      ) {
-        try {
-          await navigator.share(payload)
-          if (request !== activeShare.current) return
-          setShareInfo({
-            kind: 'success', link,
-            text: (link ? 'Invoice dan tautan progres siap dibagikan. QR juga ada di gambar invoice.'
-              : 'Invoice siap dibagikan.') + note,
-          })
-          setPendingBlob(null)
-          return
-        } catch (shareErr) {
-          if (request !== activeShare.current) return
-          if (shareErr?.name === 'AbortError') {
-            setShareInfo(null)
-            return
-          }
-          // Real error → fall through to manual flow
-          // eslint-disable-next-line no-console
-          console.warn('[Invoice] Menggunakan tautan WhatsApp')
-        }
-      }
-
-      // 3. Fallback — buka WhatsApp directly (chat customer kalau ada nomor)
-      //    Simpan blob di state untuk tombol "Lampirkan Invoice"
-      setPendingBlob(blob)
-
-      const waUrl = buildWaLink(hasValidPhone ? phone : '', message)
-      window.open(waUrl, '_blank', 'noopener,noreferrer')
-      setShareInfo({
-        kind: 'info', link, waUrl,
-        text: (link ? 'Pesan WhatsApp sudah berisi tautan progres. ' : '') +
-          'Pilih “Lampirkan Invoice” untuk menyimpan gambar, lalu lampirkan di chat.' + note,
-      })
-    } catch (err) {
-      if (request !== activeShare.current) return
-      setShareInfo({
-        kind: 'error',
-        text: err?.message || 'Gagal menyiapkan invoice. Silakan coba lagi.',
-      })
-    } finally {
-      if (request === activeShare.current) setSharing(false)
-    }
-  }
-
-  /** Save the cached PNG blob to user device for manual attach in WhatsApp. */
-  const handleAttachInvoice = () => {
-    if (!pendingBlob) return
-    downloadFile(`Invoice-${t.invoiceNo}.png`, pendingBlob, 'image/png')
-    setShareInfo({
-      ...shareInfo, kind: 'success',
-      text: 'Invoice PNG diunduh — tinggal attach di chat WhatsApp.',
-    })
-  }
-
-  // Auto-trigger WhatsApp when component mounts with autoShare=true
-  useEffect(() => {
-    if (autoShare && !autoTriggered.current) {
-      const id = setTimeout(() => { if (!autoTriggered.current) handleWhatsApp() }, 300)
-      return () => clearTimeout(id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoShare, t.id, t.version])
-
   const handleDownloadPNG = async () => {
     if (sharing) return
-    setSharing(true)
+    setDownloading(true)
     try {
-      const blob = await renderInvoicePNG()
+      const blob = file?.blob || await renderInvoicePNG()
+      if (!blob) return
       downloadFile(`Invoice-${t.invoiceNo}.png`, blob, 'image/png')
-      setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh' })
+      setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback })
     } catch (err) {
-      setShareInfo({ kind: 'error', text: err.message || 'Gagal' })
+      setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh invoice.' })
     } finally {
-      setSharing(false)
+      setDownloading(false)
     }
   }
 
@@ -346,8 +233,11 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
     : 'rgba(59,130,246,0.12)'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 animate-fadeIn"
-      style={{ background: 'rgba(0,0,0,0.78)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}>
+    <div aria-hidden={background || undefined} inert={background ? '' : undefined}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
+      style={background
+        ? { left: '-10000px', right: 'auto', width: 780, pointerEvents: 'none' }
+        : { background: 'rgba(0,0,0,0.78)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}>
       <div className="animate-scaleIn rounded-2xl overflow-hidden w-full flex flex-col" style={{
         background: 'var(--bg-elevated)',
         border: '1px solid var(--border-strong)',
@@ -372,18 +262,18 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
             </div>
           </div>
           <div className="flex gap-2 flex-shrink-0">
-            <button onClick={handleWhatsApp} disabled={sharing}
+            <button onClick={() => run()} disabled={!mode || sharing}
               className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold btn-press disabled:opacity-70"
               style={{
                 background: 'linear-gradient(135deg, #25d366, #128c7e)',
                 color: '#fff', fontFamily: 'Syne',
                 boxShadow: '0 4px 14px rgba(37,211,102,0.3)',
               }}
-              title="Bagikan invoice dan progres via WhatsApp">
-              {sharing ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
-              <span className="hidden sm:inline">{sharing ? 'Memproses...' : 'WhatsApp'}</span>
+              title={shareTitle} aria-label={shareTitle}>
+              {!mode || sharing ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
+              <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : 'WhatsApp'}</span>
             </button>
-            <button onClick={pendingBlob ? handleAttachInvoice : handleDownloadPNG} disabled={sharing}
+            <button onClick={handleDownloadPNG} disabled={sharing || !mode}
               className="flex items-center justify-center w-9 h-9 rounded-xl btn-press disabled:opacity-70"
               style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
               title="Download PNG">
@@ -399,7 +289,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
               <Printer size={13} />
               <span className="hidden sm:inline">Cetak</span>
             </button>
-            <button onClick={onClose}
+            <button onClick={onClose} aria-label="Tutup invoice"
               className="w-9 h-9 flex items-center justify-center rounded-xl btn-press flex-shrink-0"
               style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
               <X size={14} />
@@ -407,34 +297,30 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
           </div>
         </div>
 
-        {/* Share status */}
-        {shareInfo && (
-          <div className="px-5 py-2 flex-shrink-0 animate-fadeIn"
-            style={{
-              borderBottom: '1px solid var(--border)',
-              background:
-                shareInfo.kind === 'success' ? 'rgba(16,217,138,0.08)'
-                : shareInfo.kind === 'error' ? 'rgba(255,77,106,0.08)'
-                : 'rgba(59,130,246,0.08)',
-              color:
-                shareInfo.kind === 'success' ? '#10d98a'
-                : shareInfo.kind === 'error' ? '#ff4d6a'
-                : '#3b82f6',
-            }}>
-            <div className="text-xs font-semibold" style={{ fontFamily: 'Syne' }}>{shareInfo.text}</div>
-            {(shareInfo.waUrl || shareInfo.link) && <div className="flex items-center flex-wrap gap-x-4 gap-y-2 pt-2 text-xs font-semibold">
-              {pendingBlob && <button className="flex gap-2 items-center rounded-lg bg-emerald-700 px-3 py-2 text-white"
-                title="Simpan PNG untuk dilampirkan ke WhatsApp" onClick={handleAttachInvoice}>
-                <Download size={14}/>Lampirkan Invoice
-              </button>}
-              {shareInfo.waUrl && <a href={shareInfo.waUrl} target="_blank" rel="noopener noreferrer">Buka WhatsApp</a>}
-              {shareInfo.link && <button type="button" onClick={async () => {
-                const copied = await copyToClipboard(shareInfo.link)
-                setShareInfo(prev => prev?.link === shareInfo.link ? {...prev, copied} : prev)
-              }}>{shareInfo.copied ? 'Tautan disalin' : 'Salin tautan progres'}</button>}
-              {shareInfo.copied === false && <input aria-label="Tautan progres" readOnly className="w-full"
-                value={shareInfo.link} onFocus={event=>event.target.select()}/>}
-            </div>}
+        {(shareInfo || (file && mode !== 'native')) && (
+          <div role="status" className="px-4 py-3 flex-shrink-0 text-xs leading-relaxed"
+            style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
+            <p style={shareInfo?.kind === 'error' ? { color: '#ff7286' } : undefined}>
+              {shareInfo?.text || (mode === 'clipboard'
+                ? 'Klik WhatsApp untuk menyalin gambar dan membuka chat. Tempel gambar sebelum mengirim.'
+                : 'Browser ini hanya dapat membuka pesan WhatsApp dan mengunduh gambar secara terpisah.')}
+            </p>
+            {file && !file.link && <p>Invoice ini belum memiliki tautan progres.</p>}
+            {file && (shareInfo?.fallback || mode === 'manual' || file.link) &&
+              <div className="flex items-center flex-wrap gap-x-4 gap-y-2 pt-2 font-semibold">
+                {shareInfo?.fallback && file.copyImage && mode === 'native' &&
+                  <button disabled={sharing} onClick={() => run('clipboard')}>Salin gambar &amp; buka WhatsApp</button>}
+                {(shareInfo?.fallback || mode === 'manual') && <>
+                  <a className="text-emerald-400" href={file.waUrl} target="_blank" rel="noopener noreferrer">Buka chat WhatsApp</a>
+                  <button disabled={sharing} onClick={handleDownloadPNG}>Unduh gambar</button>
+                </>}
+                {file.link && <button className="text-violet-300" type="button" onClick={async () => {
+                  const copied = await copyToClipboard(file.link)
+                  if (file.job.active) setShareInfo(prev => ({ ...prev, copied }))
+                }}>{shareInfo?.copied ? 'Tautan disalin' : 'Salin tautan progres'}</button>}
+                {shareInfo?.copied === false && <input aria-label="Tautan progres" readOnly className="w-full"
+                  value={file.link} onFocus={event => event.target.select()}/>}
+              </div>}
           </div>
         )}
 
@@ -476,7 +362,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
           <div style={{
             width: Math.round(INVOICE_W * scale),
             // fallback tinggi sebelum diukur supaya tidak collapse 1 frame
-            height: Math.round((contentH || INVOICE_W * 1.4) * scale),
+            height: Math.round(((contentH || INVOICE_W * 1.4) + (file?.link ? trackingFooterHeight : 0)) * scale),
             margin: '0 auto',
             position: 'relative',
           }}>
@@ -492,7 +378,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
               No `overflow: hidden`, no absolute decorations, plenty of padding. */}
           <div
             ref={printRef}
-            id="invoice-print"
+            id={background ? undefined : 'invoice-print'}
             style={{
               // FIXED desktop width — invoice must look identical on PC, Android, iPhone
               width: 720,
@@ -962,12 +848,23 @@ export default function Invoice({ transaction: t, onClose, storeInfo, autoShare 
               ✦ Powered by {STORE_INFO.name} ✦
             </div>
           </div>
+              {file?.link && !background && <TrackingPreview link={file.link} width={INVOICE_W} />}
             </div>{/* /scale wrapper */}
           </div>{/* /sizing wrapper */}
         </div>
       </div>
     </div>
   )
+}
+
+// Keep the preview footer outside the captured node so the PNG has one QR.
+function TrackingPreview({ link, width }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    drawTrackingFooter(ref.current, link, 3)
+  }, [link])
+  return <canvas ref={ref} width={width * 3} height={trackingFooterHeight * 3}
+    aria-label="QR progres pesanan" style={{ display: 'block', width, height: trackingFooterHeight }} />
 }
 
 const infoLabel = {

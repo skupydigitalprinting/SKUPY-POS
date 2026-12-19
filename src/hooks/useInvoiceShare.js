@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useState } from 'react'
+import { getDataClient, onDataSessionReset, secureAuthEnabled } from '../lib/supabase'
+import { invoiceLink, prepareInvoiceShare } from '../utils/invoiceShare'
+
+// The checkout and Order buttons use the same prepared file as the preview.
+// Keep it local to the mounted invoice and discard it on a session change.
+export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
+  const [attempt, setAttempt] = useState(0)
+  const [prepared, setPrepared] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [info, setInfo] = useState(null)
+
+  useEffect(() => {
+    const job = { active: true, busy: false }
+    let expiry
+    setPrepared(null)
+    setInfo(null)
+    setBusy(false)
+
+    function fail(text) {
+      job.active = false
+      clearTimeout(expiry)
+      clearTimeout(timeout)
+      setPrepared({ transaction, error: true })
+      setInfo({ kind: 'error', text })
+      setBusy(false)
+    }
+    const timeout = setTimeout(() => fail('Persiapan invoice terlalu lama. Coba lagi.'), 25000)
+    const unsubscribe = onDataSessionReset(() => fail('Sesi berubah. Buka ulang invoice.'))
+    const start = setTimeout(async () => {
+      try {
+        const link = secureAuthEnabled ? await invoiceLink(getDataClient(), transaction) : null
+        if (!job.active) return
+        const blob = await renderPNG(link, () => job.active)
+        if (!job.active) return
+        const file = prepareInvoiceShare(transaction, blob, link, issuer)
+        setPrepared({ transaction, job, ...file })
+        // A menu left open must not retain a previously verified customer link indefinitely.
+        if (secureAuthEnabled) expiry = setTimeout(() => {
+          fail('Invoice sudah lama terbuka. Siapkan ulang untuk memeriksa data terbaru.')
+        }, 120000)
+      } catch (err) {
+        if (job.active) fail(err.message || 'Gagal menyiapkan invoice. Coba lagi.')
+      } finally {
+        clearTimeout(timeout)
+      }
+    }, 0)
+    return () => {
+      job.active = false
+      clearTimeout(start)
+      clearTimeout(timeout)
+      clearTimeout(expiry)
+      unsubscribe?.()
+    }
+  }, [transaction, issuer, renderPNG, attempt])
+
+  const current = prepared?.transaction === transaction ? prepared : null
+  const file = current?.job?.active ? current : null
+  const mode = current?.error ? 'retry' : file?.mode
+  const run = useCallback(async (method = mode) => {
+    if (method === 'retry') {
+      setAttempt(n => n + 1)
+      return
+    }
+    if (!file?.job.active || file.job.busy) return
+    if (method === 'manual') {
+      setInfo({ kind: 'info', fallback: true, text: 'Browser ini belum mendukung berbagi atau menyalin gambar. Buka chat dan unduh gambar invoice jika diperlukan.' })
+      return
+    }
+    const { job } = file
+    job.busy = true
+    setBusy(true)
+    setInfo(null)
+    try {
+      if (method === 'native') {
+        // Nothing asynchronous may precede this call in the click handler.
+        await file.share()
+        if (job.active) setInfo({ kind: 'success', text: file.link
+          ? 'Cek keterangan gambar di WhatsApp. Jika tautan tidak ikut, salin di sini. QR juga ada di invoice.'
+          : 'Periksa gambar dan penerima di WhatsApp.' })
+      } else {
+        await file.copyImage()
+        if (!job.active) return
+        setInfo({ kind: 'success', fallback: true, text: 'Gambar disalin. Tempel di chat WhatsApp (Ctrl+V atau ⌘V), lalu periksa pesan sebelum mengirim.' })
+        window.open(file.waUrl, '_blank', 'noopener,noreferrer')
+      }
+    } catch (err) {
+      if (!job.active) return
+      if (method === 'native' && err?.name === 'AbortError') {
+        setInfo({ kind: 'info', fallback: true, text: 'Berbagi dibatalkan. Jika WhatsApp tidak muncul di daftar aplikasi, gunakan pilihan di bawah.' })
+        return
+      }
+      setInfo({ kind: 'error', fallback: true, text: method === 'native'
+        ? 'Menu berbagi gagal dibuka. Coba lagi atau gunakan pilihan di bawah.'
+        : 'Gambar belum disalin. Izinkan akses papan klip atau unduh gambar invoice.' })
+    } finally {
+      job.busy = false
+      if (job.active) setBusy(false)
+    }
+  }, [file, mode])
+
+  useEffect(() => {
+    if (!onShareAction || !mode || busy) return
+    onShareAction({ transaction, mode, run })
+    return () => onShareAction(null)
+  }, [onShareAction, transaction, mode, run, busy])
+
+  return { file, mode, run, busy, info, setInfo }
+}
