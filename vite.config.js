@@ -10,7 +10,11 @@ export default defineConfig({
     cssCodeSplit: true,
     chunkSizeWarningLimit: 900,
     rollupOptions: {
-      input: { index: 'index.html', designDemo: 'demo-desain.html' },
+      input: {
+        index: 'index.html',
+        designDemo: 'demo-desain.html',
+        printPressDemo: 'demo-print-press.html',
+      },
       output: {
         // Pisahkan library berat ke chunk sendiri supaya:
         //  • bundle awal kecil (cepat di iPhone)

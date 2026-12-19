@@ -1,13 +1,12 @@
-import React from 'react'
+import React, { useCallback } from 'react'
 import CustomerStatus from '../components/CustomerStatus'
 import {modes,stages} from '../utils/productionStages'
-import {job,images} from './productionDemo'
 import './demo.css'
 
 // Match the existing gallery reader without requesting a POS session or order.
-async function readDemoPhoto(_ticket,picture,signal) {
-  if (!images[picture]) throw new Error('Foto contoh tidak tersedia')
-  const response=await fetch(images[picture],{signal})
+async function readDemoPhoto(url,signal) {
+  if (!url) throw new Error('Foto contoh tidak tersedia')
+  const response=await fetch(url,{signal})
   if(!response.ok) throw new Error('Foto contoh tidak tersedia')
   const blob=await response.blob()
   return new Promise((resolve,reject)=>{
@@ -18,6 +17,7 @@ async function readDemoPhoto(_ticket,picture,signal) {
   })
 }
 
-export default function DesignDemo() {
-  return <CustomerStatus demo job={job} mode={modes[job.mode]} steps={stages(job.mode)} read={readDemoPhoto}/>
+export default function DemoPage({job,images}) {
+  const read=useCallback((_ticket,picture,signal)=>readDemoPhoto(images[picture],signal),[images])
+  return <CustomerStatus demo job={job} mode={modes[job.mode]} steps={stages(job.mode)} read={read}/>
 }

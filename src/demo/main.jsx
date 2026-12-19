@@ -1,6 +1,7 @@
 import React from 'react'
 import {createRoot} from 'react-dom/client'
 import '../index.css'
-import DesignDemo from './DesignDemo'
+import DemoPage from './DemoPage'
+import demo from './productionDemo'
 
-createRoot(document.getElementById('root')).render(<DesignDemo/>)
+createRoot(document.getElementById('root')).render(<DemoPage {...demo}/>)

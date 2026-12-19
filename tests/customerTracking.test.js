@@ -5,12 +5,54 @@ import { createServer as httpServer } from 'node:http'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+test('Print Press Saja demo ends at Press then Selesai, with two updates and a final photo per production stage', async t => {
+  const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-press-demo-test',
+    server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
+  t.after(() => vite.close())
+  const {default:DemoPage}=await vite.ssrLoadModule('/src/demo/DemoPage.jsx')
+  const {default:demo}=await vite.ssrLoadModule('/src/demo/print-press/productionDemo.js')
+  const {stagePhotos}=await vite.ssrLoadModule('/src/utils/productionPhoto.js')
+  const {job,images}=demo
+  const html=renderToStaticMarkup(React.createElement(DemoPage,demo))
+  assert.equal(job.mode,'press')
+  assert.match(html,/Print Press Saja/)
+  assert.match(html,/Demo Selesai/)
+  assert.match(html,/Produksi selesai/)
+  assert.match(html,/aria-valuenow="100"/)
+  assert.match(html,/aria-label="Foto tahap Selesai"/)
+  assert.doesNotMatch(html,/ct-next|aria-current="step"|Sedang diproses|Cutting|Jahit|Finishing|Jersey|invoice|Pembayaran|SKP-INV|wa\.me/i)
+  const rows=html.split('<li ').slice(1)
+  const names=['Order','Desain','Cetak','Press','Selesai']
+  assert.equal(rows.length,5)
+  assert.equal(job.updates.length,8)
+  assert.equal(job.history.length,5)
+  const seen=new Set()
+  for(const [step,name] of names.entries()) {
+    assert.match(rows[step],new RegExp('class="ct-done".*?<strong>'+name+'</strong>'))
+    if(!step) continue
+    assert.match(rows[step],new RegExp('aria-label="Lihat galeri '+name+'".*?3 foto'))
+    const photos=stagePhotos(job,step)
+    assert.equal(photos.length,3)
+    assert.equal(photos.at(-1).picture,step)
+    let previous=Date.parse(job.history[step-1].at)
+    for(const {picture,at,note} of photos) {
+      assert.ok(Date.parse(at)>previous)
+      previous=Date.parse(at)
+      assert.ok(note)
+      assert.match(images[picture],new RegExp('/print-press/'+name.toLowerCase()+'-.*[.]jpg$'))
+      seen.add(images[picture])
+    }
+  }
+  assert.equal(seen.size,12)
+})
+
 test('completed demo preserves earlier photos and adds two updates plus a final photo for every remaining stage', async t => {
   const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-demo-render-test',
     server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
   t.after(() => vite.close())
-  const {default:DesignDemo}=await vite.ssrLoadModule('/src/demo/DesignDemo.jsx')
-  const html=renderToStaticMarkup(React.createElement(DesignDemo))
+  const {default:DemoPage}=await vite.ssrLoadModule('/src/demo/DemoPage.jsx')
+  const {default:demo}=await vite.ssrLoadModule('/src/demo/productionDemo.js')
+  const html=renderToStaticMarkup(React.createElement(DemoPage,demo))
   assert.match(html,/Demo Selesai/)
   assert.match(html,/Produksi selesai/)
   assert.match(html,/aria-valuenow="100"/)
@@ -20,7 +62,7 @@ test('completed demo preserves earlier photos and adds two updates plus a final 
   const rows=html.split('<li ').slice(1)
   assert.equal(rows.length,8)
   for(const row of rows) assert.match(row,/class="ct-done"/)
-  const {job,images}=await vite.ssrLoadModule('/src/demo/productionDemo.js')
+  const {job,images}=demo
   const {stagePhotos}=await vite.ssrLoadModule('/src/utils/productionPhoto.js')
   const seen=new Set()
   const stages=['Order','Desain','Cetak','Press','Cutting','Jahit','Finishing','Selesai']

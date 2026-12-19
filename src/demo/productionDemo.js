@@ -1,4 +1,4 @@
-import { stages } from '../utils/productionStages'
+import { createDemo } from './createDemo'
 
 // Each stage's last photo closes the stage. Earlier photos are progress updates.
 const timeline = {
@@ -40,20 +40,5 @@ const timeline = {
   ],
 }
 
-const timestamp = time => `2026-12-18T${time}:00+07:00`
 const files = import.meta.glob('./*.jpg', { eager:true, import:'default', query:'?url' })
-
-// Mirror the customer gallery's photo keys without using a live order or POS session.
-export const job = { token:'demo', mode:'jersey', history:[{ at:timestamp('09:00') }], updates:[] }
-export const images = {}
-for (const [step, name] of stages(job.mode).entries()) {
-  if (step === 0) continue
-  const photos = timeline[name]
-  for (const [index, [time, id, note]] of photos.entries()) {
-    const final = index === photos.length - 1
-    images[final ? step : id] = files[`./${id}.jpg`]
-    const at = timestamp(time)
-    if (final) job.history.push({ at, note })
-    else job.updates.push({ id, step, at, note })
-  }
-}
+export default createDemo('jersey', timeline, files)
