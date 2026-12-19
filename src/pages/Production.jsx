@@ -50,7 +50,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
     return ()=>{ active=false; clearTimeout(timer) }
   },[ids,verified,selected,refresh])
   const order = orders.find(t=>t.id===selected)
-  const status = job=>job ? stages(job.mode)[job.history.length] || 'Tuntas' : 'Belum mulai'
+  const status = job=>job?.mode ? stages(job.mode)[job.history.length] || 'Tuntas' : 'Belum mulai'
   const needsDesigner = t=>status(jobs[t.id])==='Desain' && !designers[t.id]
   const unassigned = state==='ready' ? orders.filter(needsDesigner).length : 0
   const priority = t=>deadlineStatus(deadlines[t.id],now,status(jobs[t.id])==='Tuntas')
@@ -99,14 +99,14 @@ export default function Production({transactions,verified,owner,manager,bookId})
           state==='loading'? 'Memuat…' : !visible.length ? 'Tidak ada pesanan yang cocok.' :
           <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">{visible.map(t=>{
             const job=jobs[t.id]
-            const percent=job ? Math.round(job.history.length*100/stages(job.mode).length) : 0
+            const percent=job?.mode ? Math.round(job.history.length*100/stages(job.mode).length) : 0
             return <button className="pt-card" key={t.id} onClick={()=>select(t.id)}>
               <div className="flex justify-between gap-2"><small>{t.invoiceNo}</small><b>{status(job)}</b></div>
               <DeadlineBadge value={deadlines[t.id]} now={now} done={status(job)==='Tuntas'}/>
               <h3>{t.customer || 'Umum'}</h3>
               {designers[t.id] ? <p className="capitalize">PIC Desain · {designers[t.id].name}</p> :
                 status(job)==='Desain' && <span className="text-amber-300">Belum ada PIC Desain</span>}
-              <div className="flex justify-between"><p>{job?modes[job.mode]:'Pilih alur produksi'}</p>{percent}%</div>
+              <div className="flex justify-between"><p>{job?.mode?modes[job.mode]:'Pilih alur produksi'}</p>{percent}%</div>
               <div className="pt-meter"><i style={{width:percent+'%'}}/></div>
             </button>
           })}</div>}

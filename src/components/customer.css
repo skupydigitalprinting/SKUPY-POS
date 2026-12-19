@@ -30,6 +30,9 @@
 .ct-bar{height:8px;border-radius:20px;overflow:hidden;background:#eee1ff42;margin-top:9px}
 .ct-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#68dabd,#7bffdd);transform-origin:left;animation:ct-reveal .65s ease-out;transition:width .6s}
 .ct-history{grid-row:span 2}
+.ct-wait{grid-column:1}
+.ct-wait p{font-size:14px;line-height:1.6;color:#cac9dc;margin-top:12px}
+@media(min-width:801px){.ct-wait+.ct-pay{grid-column:2;grid-row:1/span 2}}
 .ct-panelTitle h2{font-size:19px;line-height:1.4}
 .ct-panelTitle span{font-weight:600;font-size:12px;gap:5px}
 .ct-panelTitle svg{color:#b49aff}

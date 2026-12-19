@@ -2,7 +2,7 @@
  * WhatsApp utilities — phone normalization + message templates.
  */
 
-import { formatRupiah } from './helpers'
+import { formatRupiah } from './helpers.js'
 
 /**
  * Normalize an Indonesian phone number to international format (62...).

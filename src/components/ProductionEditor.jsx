@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { ArrowLeft, Camera, Copy, MessageCircle } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
+import { progressUrl } from '../utils/invoiceShare'
 import { modes, stages, Progress, Timeline } from './ProductionTrack'
 import { OrderDeadline } from './ProductionDeadline'
 import { OrderDesigner } from './DesignTeam'
@@ -27,10 +28,10 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
   const [note,setNote] = useState('')
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
-  const job = current || {mode,history:[]}
+  const job = current?.mode ? current : { ...current, mode, history:[] }
   const index = job.history.length
   const steps = stages(job.mode)
-  const url = location.origin + location.pathname + '#track/' + job.token
+  const url = job.token ? progressUrl(job.token) : ''
   const phone = (order.customerPhone || '').replace(/\D/g,'').replace(/^0/,'62')
   async function choose(e) {
     const file = e.target.files[0]
@@ -62,7 +63,7 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
   return <div className="max-w-5xl mx-auto space-y-4">
     <div className="flex gap-3 items-center"><button disabled={busy} onClick={back}><ArrowLeft size={17}/>Daftar</button>
       <b>{order.invoiceNo} · {order.customer}</b></div>
-    {!current && <div className="flex gap-2">{Object.entries(modes).map(([key,name])=>
+    {!current?.mode && <div className="flex gap-2">{Object.entries(modes).map(([key,name])=>
       <button key={key} disabled={busy} aria-pressed={key===mode} onClick={()=>setMode(key)}>{name}</button>)}</div>}
     <Progress job={job}/>
     <OrderDeadline worker={worker} orderId={order.id} value={worker ? order.deadline : deadline}

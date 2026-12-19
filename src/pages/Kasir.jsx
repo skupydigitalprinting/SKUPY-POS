@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, Tag, Receipt, Printer,
-  CheckCircle2, X, Package, User, Calendar, Star,
+  CheckCircle2, X, Package, User, Calendar, Star, MessageCircle,
 } from 'lucide-react'
 import { PAYMENT_METHODS } from '../data/dummyData'
 import {
@@ -1098,7 +1098,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
 
       {/* Mobile Cart FAB — z-index tertinggi (cart-floating-button), selalu clickable.
           Disembunyikan saat keranjang terbuka agar tidak menimpa modal. */}
-      {!cartOpen && (
+      {!cartOpen && !successTrx && (
         <button
           onClick={() => setCartOpen(true)}
           aria-label="Buka keranjang"
@@ -1245,7 +1245,15 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                   </div>
                 )}
 
-                <div className={`grid ${isHutangSuccess ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => { setAutoShareWA(true); setShowInvoice(true) }}
+                    className="col-span-2 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold btn-press"
+                    style={{ background:'linear-gradient(135deg,#15803d,#0f766e)',color:'#fff' }}
+                  >
+                    <MessageCircle size={17} />
+                    {checkoutWorkflow ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp'}
+                  </button>
                   <button
                     onClick={() => { setAutoShareWA(false); setShowInvoice(true) }}
                     className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"
@@ -1259,20 +1267,6 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     <Printer size={14} />
                     Print Invoice
                   </button>
-                  {isHutangSuccess && (
-                    <button
-                      onClick={() => { setAutoShareWA(true); setShowInvoice(true) }}
-                      className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"
-                      style={{
-                        background: 'linear-gradient(135deg, #25d366, #128c7e)',
-                        color: '#fff',
-                        boxShadow: '0 4px 14px rgba(37,211,102,0.3)',
-                        fontFamily: 'Syne',
-                      }}
-                    >
-                      📱 Kirim WhatsApp
-                    </button>
-                  )}
                   <button
                     onClick={() => { setSuccessTrx(null); setAutoShareWA(false) }}
                     className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"

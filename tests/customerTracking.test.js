@@ -17,6 +17,12 @@ test('public tracking shows the current stage, proof of work and payment without
   const item = { at:'2026-12-17T20:15:00Z', note:'Jersey tim' }
   const jersey = { mode:'jersey', shop:'SKUPY', invoice:'INV-001', total:100000, paid:100000, history:[item],
     token:'private-token', phone:'08123', designer:'private-designer', deadline:'internal-target' }
+  const waiting=render({...jersey,mode:null,history:[]})
+  assert.match(waiting,/Pesanan diterima/)
+  assert.match(waiting,/Menunggu proses produksi/)
+  assert.match(waiting,/aria-valuenow="0"/)
+  assert.match(waiting,/Lunas/)
+  assert.doesNotMatch(waiting,/Lihat foto|Produksi selesai|Jersey|Print Press|Finishing|Tahap Desain|Sedang diproses|NaN/)
   const html = render(jersey)
   assert.match(html, /Desain sedang dibuat/)
   assert.match(html, /aria-valuenow="13"/)

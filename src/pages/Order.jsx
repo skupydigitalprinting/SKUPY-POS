@@ -7,7 +7,6 @@ import {
   Download, FileSpreadsheet, Calendar, X, MessageCircle,
   AlertTriangle, Loader2, UserCog, Check, MoreVertical, Pencil,
 } from 'lucide-react'
-import { buildWaLink, isValidWA, TEMPLATES } from '../utils/whatsapp'
 import {
   formatRupiah, formatDateTime, timeAgo, STATUS_MAP,
   toDateInputValue, monthRange, monthLabel,
@@ -171,10 +170,6 @@ export default function Order({
       mq.addEventListener ? mq.addEventListener('change', upd) : mq.addListener(upd)
       return () => { mq.removeEventListener ? mq.removeEventListener('change', upd) : mq.removeListener(upd) }
     }, [])
-    const cust = customers.find(c => c.id === t.customerId)
-    const phone = cust?.whatsapp || cust?.phone || ''
-    const statusLabel = (getStatus(t.status).label || 'Pending').toString().toUpperCase()
-    const waText = `Halo ${t.customer || 'Customer'},\nTerima kasih telah melakukan transaksi.\n\nNomor Invoice: *${t.invoiceNo || '-'}*\nTotal: *${formatRupiah(t.total || 0)}*\nStatus: *${statusLabel}*\n\nTerima kasih.\n${storeInfo?.name || ''}`
     // Satu sumber daftar aksi — dipakai dropdown maupun bottom sheet.
     const actions = [
       { icon: Eye, label: 'Lihat Detail', onClick: () => setViewTrx(t) },
@@ -182,7 +177,7 @@ export default function Order({
       ...(t.remaining > 0 ? [{ icon: Wallet, label: 'Bayar', color: '#10d98a', onClick: () => openPay(t) }] : []),
       ...(canEditOrderCustomer(t) ? [{ icon: UserCog, label: 'Edit Customer', color: '#38BDF8', onClick: () => { setReassignTrx(t); setReassignNewId('') } }] : []),
       { icon: Printer, label: 'Cetak Invoice', onClick: () => setPrintTrx(t) },
-      { icon: MessageCircle, label: 'WhatsApp', color: '#25d366', onClick: () => window.open(buildWaLink(phone, waText), '_blank', 'noopener,noreferrer') },
+      { icon: MessageCircle, label: 'WhatsApp', color: '#25d366', onClick: () => setPrintTrx({ ...t, autoShare: true }) },
       { icon: Trash2, label: 'Hapus / Batalkan', color: 'var(--red)', onClick: () => invoiceWorkflow ? setInvoiceAction({ id: t.id, mode: 'delete' }) : setDelConfirm(t) },
     ]
     if (sheet) {
@@ -1692,7 +1687,7 @@ export default function Order({
       {/* Print Invoice — lazy (html2canvas chunk hanya saat cetak) */}
       {printTrx && (
         <React.Suspense fallback={null}>
-          <Invoice transaction={printTrx} storeInfo={storeInfo} onClose={() => setPrintTrx(null)} />
+          <Invoice transaction={printTrx} autoShare={printTrx.autoShare} storeInfo={storeInfo} onClose={() => setPrintTrx(null)} />
         </React.Suspense>
       )}
     </div>

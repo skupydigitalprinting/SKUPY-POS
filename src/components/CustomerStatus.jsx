@@ -102,7 +102,8 @@ function Receipt({job}) {
 
 export default function CustomerStatus({job,error,read,steps,mode}){
   const count=job?.history?.length || 0
-  const percent=job?Math.round(count*100/steps.length):0
+  const waiting=job && !job.mode
+  const percent=steps.length?Math.round(count*100/steps.length):0
   const current=steps[count]
   return <main className="ct-page" lang="id">
     <div className="ct-wrap">
@@ -115,14 +116,19 @@ export default function CustomerStatus({job,error,read,steps,mode}){
         {job===null?'Tautan tidak tersedia. Hubungi admin untuk meminta tautan terbaru.':'Memuat progres pesanan…'}</section>}
       {job && <div className="ct-grid">
         <section className="ct-hero" aria-live="polite">
-          {job.mode==='jersey'?<Jersey/>:<Printer className="ct-printer" strokeWidth={1.35}/>}
-          <div className="ct-summary"><p>{mode}</p>
-            <h1>{current?captions[current]:'Produksi selesai'}</h1></div>
-          <div className="ct-stats"><span>{count} dari {steps.length} tahap selesai</span><strong>{percent}%</strong></div>
+          {waiting?<ClipboardCheck className="ct-printer" strokeWidth={1.35}/>:
+            job.mode==='jersey'?<Jersey/>:<Printer className="ct-printer" strokeWidth={1.35}/>}
+          <div className="ct-summary"><p>{waiting?'Status pesanan':mode}</p>
+            <h1>{waiting?captions.Order:current?captions[current]:'Produksi selesai'}</h1></div>
+          <div className="ct-stats"><span>{waiting?'Menunggu proses produksi':`${count} dari ${steps.length} tahap selesai`}</span><strong>{percent}%</strong></div>
           <div className="ct-bar" role="progressbar" aria-label="Progres produksi" aria-valuenow={percent}>
             <i style={{width:percent+'%'}}/></div>
         </section>
-        <section className="ct-panel ct-history">
+        {waiting ? <section className="ct-panel ct-wait">
+          <div className="ct-panelTitle"><h2><Camera size={18}/>Dokumentasi produksi</h2></div>
+          <p>Foto dan tahapan pengerjaan akan muncul di sini setelah tim kami mengunggah foto pertama.</p>
+          <p>Simpan tautan ini untuk memantau pesanan Anda.</p>
+        </section> : <section className="ct-panel ct-history">
           <div className="ct-panelTitle"><h2>Tahapan produksi</h2>
             <span className="ct-time"><Clock3 size={13}/> WIB</span></div>
           <ol>{steps.map((name,i)=>{
@@ -138,7 +144,7 @@ export default function CustomerStatus({job,error,read,steps,mode}){
               {active && <span className="ct-badge"><i/>Sedang diproses</span>}
             </li>
           })}</ol>
-        </section>
+        </section>}
         <Receipt job={job}/>
       </div>}
       {job && !error && <footer>Progres diperbarui otomatis</footer>}
