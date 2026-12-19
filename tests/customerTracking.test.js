@@ -5,21 +5,43 @@ import { createServer as httpServer } from 'node:http'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-test('public demo shows two Cetak updates and keeps the three Desain updates plus the final design', async t => {
+test('completed demo preserves earlier photos and adds two updates plus a final photo for every remaining stage', async t => {
   const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-demo-render-test',
     server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
   t.after(() => vite.close())
   const {default:DesignDemo}=await vite.ssrLoadModule('/src/demo/DesignDemo.jsx')
   const html=renderToStaticMarkup(React.createElement(DesignDemo))
-  assert.match(html,/Demo Cetak/)
-  assert.match(html,/Sedang dicetak/)
-  assert.match(html,/aria-valuenow="25"/)
-  assert.match(html,/aria-label="Foto tahap Cetak"/)
-  assert.equal(html.match(/class="ct-thumb"/g)?.length,2)
+  assert.match(html,/Demo Selesai/)
+  assert.match(html,/Produksi selesai/)
+  assert.match(html,/aria-valuenow="100"/)
+  assert.match(html,/aria-label="Foto tahap Selesai"/)
+  assert.equal(html.match(/class="ct-thumb"/g)?.length,3)
+  assert.doesNotMatch(html,/aria-current="step"|ct-next|Sedang diproses/)
   const rows=html.split('<li ').slice(1)
-  assert.match(rows[1],/class="ct-done".*?aria-label="Lihat galeri Desain".*?4 foto/)
-  assert.match(rows[2],/aria-current="step".*?aria-label="Lihat galeri Cetak".*?2 foto/)
-  assert.match(rows[3],/class="ct-next".*?<strong>Press<\/strong>/)
+  assert.equal(rows.length,8)
+  for(const row of rows) assert.match(row,/class="ct-done"/)
+  const {job,images}=await vite.ssrLoadModule('/src/demo/productionDemo.js')
+  const {stagePhotos}=await vite.ssrLoadModule('/src/utils/productionPhoto.js')
+  const seen=new Set()
+  const stages=['Order','Desain','Cetak','Press','Cutting','Jahit','Finishing','Selesai']
+  for(let i=1;i<stages.length;i++) {
+    const photos=stagePhotos(job,i)
+    const count=i===1?4:3
+    assert.match(rows[i],new RegExp('aria-label="Lihat galeri '+stages[i]+'".*?'+count+' foto'))
+    assert.equal(photos.length,count)
+    assert.equal(photos.at(-1).picture,i)
+    let previous=Date.parse(job.history[i-1].at)
+    for(const {picture,at,note} of photos) {
+      assert.ok(Date.parse(at)>previous)
+      previous=Date.parse(at)
+      assert.ok(note)
+      assert.ok(images[picture]?.endsWith('.jpg'))
+      assert.ok(!seen.has(images[picture]))
+      seen.add(images[picture])
+    }
+  }
+  assert.deepEqual(stagePhotos(job,1).map(x=>x.picture),['sketsa','warna','nomor',1])
+  assert.deepEqual(stagePhotos(job,2).map(x=>x.picture),['cetak-motif','cetak-punggung',2])
   assert.doesNotMatch(html,/Pembayaran|invoice|wa\.me|Lihat foto Order|SKP-INV|Lunas|diperbarui otomatis/i)
 })
 
