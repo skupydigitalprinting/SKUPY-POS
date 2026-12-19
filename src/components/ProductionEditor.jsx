@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ArrowLeft, Camera, Copy, MessageCircle } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { modes, stages, Progress, Timeline } from './ProductionTrack'
+import { OrderDeadline } from './ProductionDeadline'
 import { OrderDesigner } from './DesignTeam'
 
 async function compress(file) {
@@ -20,7 +21,7 @@ async function compress(file) {
   } finally { image.close() }
 }
 
-export function Editor({ order, current, back, saved, worker = false, designer, onAssigned }) {
+export function Editor({ order, current, back, saved, worker = false, designer, onAssigned, deadline, onDeadline }) {
   const [mode,setMode] = useState('jersey')
   const [photo,setPhoto] = useState('')
   const [note,setNote] = useState('')
@@ -64,6 +65,8 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
     {!current && <div className="flex gap-2">{Object.entries(modes).map(([key,name])=>
       <button key={key} disabled={busy} aria-pressed={key===mode} onClick={()=>setMode(key)}>{name}</button>)}</div>}
     <Progress job={job}/>
+    <OrderDeadline worker={worker} orderId={order.id} value={worker ? order.deadline : deadline}
+      done={!steps[index]} busy={busy} setBusy={setBusy} onSaved={onDeadline}/>
     {!worker && onAssigned && <OrderDesigner order={order} designer={designer} locked={index>1}
       busy={busy} setBusy={setBusy} onAssigned={onAssigned}/>}
     <div className="grid md:grid-cols-2 gap-4 items-start">

@@ -1585,6 +1585,7 @@ export function useStore(verifiedSession = null) {
     if (secureAuthEnabled) return checkoutWorkflow.submit({
       bookId: writeBookId, customerId: trx.customerId || null, customerName: trx.customer,
       designerId: trx.designerId,
+      productionDeadline: trx.productionDeadline,
       items: trx.items, discount: trx.discount, paid: trx.paid,
       method: trx.paymentMethod === 'hutang' && trx.paid > 0 ? trx.receiptMethod : trx.paymentMethod,
       dueDate: trx.dueDate || null, notes: trx.notes || '',

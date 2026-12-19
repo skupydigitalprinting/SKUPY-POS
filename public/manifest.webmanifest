@@ -1,0 +1,14 @@
+{
+  "name": "Skupy POS",
+  "short_name": "Skupy",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "id",
+  "theme_color": "#0a0a0f",
+  "background_color": "#0a0a0f",
+  "icons": [
+    { "src": "/skupy-logo.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

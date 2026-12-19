@@ -11,6 +11,7 @@ import {
 import { useCategories, ALL_CATEGORY } from '../hooks/useCategories'
 import { Button, ProductImage, EmptyState } from '../components/ui'
 import AddCustomerModal from '../components/AddCustomerModal'
+import { DeadlineInput } from '../components/ProductionDeadline'
 import { DesignerSelect, useDesigners } from '../components/DesignTeam'
 const Invoice = React.lazy(() => import('../components/Invoice'))
 
@@ -160,9 +161,10 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const [cartOpen, setCartOpen] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
+  const [productionDeadline,setProductionDeadline] = useState('')
   const [designerId, setDesignerId] = useState('')
   const team = useDesigners(bookId, !!(checkoutWorkflow && bookId && cart.length), checkoutRevision)
-  useEffect(() => { setDesignerId('') }, [bookId, cart.length === 0, checkoutRevision])
+  useEffect(() => { setDesignerId(''); setProductionDeadline('') }, [bookId, cart.length === 0, checkoutRevision])
   useEffect(() => {
     if (checkoutWorkflow && checkoutRevision > 0) {
       setCart([]); setDiscount(''); setDp(''); setCustomerName(''); setCustomerId(''); setCheckoutError(''); setCartOpen(false)
@@ -301,6 +303,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       const picked = customerId ? customers.find(c => c.id === customerId) : null
       const trx = {
         designerId: designerId || null,
+        productionDeadline: productionDeadline || null,
         // Nama selalu hasil dari validasi di atas; tidak ada fallback "Umum".
         customer: finalCustomerName,
         customerId: customerId || null,
@@ -494,8 +497,11 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       <div className="cart-items flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2"
         style={{ WebkitOverflowScrolling: 'touch', paddingBottom: 24 }}>
         {checkoutWorkflow && bookId && cart.length > 0 &&
+          <>
           <DesignerSelect team={team} value={designerId} disabled={checkingOut || !!pendingCheckout}
-            onChange={id => { setDesignerId(id); setCheckoutError('') }}/>}
+            onChange={id => { setDesignerId(id); setCheckoutError('') }}/>
+          <DeadlineInput disabled={checkingOut || !!pendingCheckout} value={productionDeadline} onChange={setProductionDeadline}/>
+          </>}
         {cart.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-2 py-8">
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center"

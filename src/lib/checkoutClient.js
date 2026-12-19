@@ -1,5 +1,7 @@
 import { calculateInvoiceChange } from '../utils/invoiceChanges.js'
 
+import { deadlineTime } from './productionDeadline.js'
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const rollback = new Set(['22023', '22P02', '23502', '23503', '23505', '23514', '42501', '40001', '25000'])
 const uncertain = operationId => ({ ok: false, needsReconciliation: true, operationId,
@@ -16,6 +18,9 @@ export function normalizeCheckoutRequest(value) {
   if (value.designerId != null && (typeof value.designerId !== 'string' || !uuid.test(value.designerId))) {
     throw new Error('Pilih ulang PIC Desain.')
   }
+  if (value.productionDeadline != null && !Number.isFinite(deadlineTime(value.productionDeadline))) {
+    throw new Error('Periksa tanggal dan jam deadline produksi.')
+  }
   const quote = calculateInvoiceChange({ items: value.items, discount: value.discount, tax: 0, paid: value.paid })
   if (value.items.length > 1000 || quote.overpaid || (quote.remaining > 0 && (!value.customerId || !value.dueDate))
     || (value.paid > 0 && value.method === 'hutang')) throw new Error('Periksa pelanggan, jatuh tempo, nominal dan metode DP.')
@@ -25,6 +30,7 @@ export function normalizeCheckoutRequest(value) {
   })
   return { bookId: value.bookId, customerId: value.customerId, customerName: value.customerName.trim(), items,
     discount: value.discount, paid: value.paid, method: value.method, dueDate: value.dueDate, notes: value.notes,
+    ...(value.productionDeadline ? { productionDeadline: value.productionDeadline } : {}),
     ...(value.designerId ? { designerId: value.designerId } : {}) }
 }
 

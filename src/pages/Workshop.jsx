@@ -2,10 +2,13 @@ import React, { useEffect, useState } from 'react'
 import { Camera, ChevronDown, LogOut, RefreshCw, Search, Users, Layers } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { divisions } from '../lib/productionProfile'
+import { DeadlineBadge, useClock } from '../components/ProductionDeadline'
+import { ProductionNotifications, logoutWorkshop } from '../components/ProductionNotifications'
 import { Editor } from '../components/ProductionEditor'
 import { modes, stages } from '../components/ProductionTrack'
 
 export function Team({onChanged}) {
+  const [registered,setRegistered] = useState(null)
   const [members,setMembers] = useState([])
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
@@ -21,6 +24,8 @@ export function Team({onChanged}) {
       })
       if (error || !data) throw new Error()
       setMembers(data)
+      const devices = await Promise.resolve(getDataClient().rpc('production_push_coverage')).catch(()=>null)
+      setRegistered(Array.isArray(devices?.data) ? devices.data : null)
       if (person) onChanged?.()
       setMessage(!data.length ? 'Belum ada akun staf aktif.' : person ? 'Tersimpan. Masuk ulang di HP untuk langsung menerapkan perubahan.' : '')
     } catch { setMessage('Gagal memuat atau menyimpan divisi. Periksa koneksi dan migrasi produksi 019.') }
@@ -30,7 +35,12 @@ export function Team({onChanged}) {
     <summary className="flex gap-2 items-center cursor-pointer"><Users size={19}/>Atur divisi karyawan<ChevronDown className="ml-auto" size={18}/></summary>
     <p className="my-3">Pilih Cutting + Jahit untuk staf yang menangani kedua tahap. Divisi Selesai mengunggah foto terakhir. Tugas mengikuti akses book staf.</p>
     {members.map(m=><label className="flex flex-wrap gap-2 justify-between items-center py-2" key={m.id}>
-      <span>{m.name} · @{m.username}{!m.hasBook && <p>Belum ada akses book aktif</p>}</span>
+      <span>{m.name} · @{m.username}
+        {!m.hasBook && <span className="block text-xs text-amber-300">Belum ada akses book aktif</span>}
+        {m.division && registered && <span className={'block text-xs '+(registered.includes(m.id)?'text-emerald-300':'text-amber-300')}>
+          {registered.includes(m.id)?'Notifikasi · HP terdaftar':'Notifikasi · Belum aktif'}
+        </span>}
+      </span>
       <select disabled={busy} value={m.division || ''} onChange={e=>update(m,e.target.value)}>
         <option value="">Kasir</option>
         {divisions.map(d=><option key={d}>{d}</option>)}
@@ -41,6 +51,7 @@ export function Team({onChanged}) {
 }
 
 export default function Workshop({user,logout}) {
+  const now=useClock()
   const [queue,setQueue] = useState(null)
   const [order,select] = useState(null)
   const [query,search] = useState('')
@@ -48,6 +59,13 @@ export default function Workshop({user,logout}) {
   const [failed,setFailed] = useState(false)
   const [revision,refresh] = useState(0)
   const [loading,setLoading] = useState(false)
+  useEffect(()=>{
+    function receive(event) {
+      if (event.data==='production-refresh') refresh(v=>v+1)
+    }
+    navigator.serviceWorker?.addEventListener('message',receive)
+    return ()=>navigator.serviceWorker?.removeEventListener('message',receive)
+  },[])
   useEffect(()=>{
     if (order) return
     let active=true, timer
@@ -80,7 +98,7 @@ export default function Workshop({user,logout}) {
     <div className="max-w-xl mx-auto space-y-4">
       {!order && <div className="flex items-center justify-between gap-2">
         <b className="truncate">Halo, {user.name}</b>
-        <button onClick={logout}><LogOut size={16}/>Keluar</button>
+        <button onClick={()=>logoutWorkshop(logout)}><LogOut size={16}/>Keluar</button>
       </div>}
       {order ? <Editor worker order={order} current={order} back={()=>close()}
         saved={()=>close(order.invoiceNo+(nextStage?' tersimpan · Lanjut ke '+nextStage:' · Produksi selesai'))}/> :
@@ -91,6 +109,7 @@ export default function Workshop({user,logout}) {
             </div>
             <button aria-label="Muat ulang" disabled={loading} onClick={()=>refresh(v=>v+1)}><RefreshCw size={18} className={loading?'motion-safe:animate-spin':''}/></button>
           </header>
+          <ProductionNotifications/>
           {notice && <p role="status" className="pt-panel">{notice}</p>}
           {failed && <p role="alert">Periksa koneksi dan muat ulang. Jika divisi berubah, masuk kembali.</p>}
           {queue && !queue.hasBook && <p>Minta owner memberikan akses book untuk menerima pekerjaan.</p>}
@@ -105,6 +124,7 @@ export default function Workshop({user,logout}) {
               const percent=Math.round(job.history.length*100/steps.length)
               return <button key={job.id} className="pt-card w-full" onClick={()=>{select(job);notify('')}}>
                 <div className="flex justify-between"><small>{job.invoiceNo}</small><b>{modes[job.mode]}</b></div>
+                <DeadlineBadge value={job.deadline} now={now}/>
                 <h3>{job.customer || 'Umum'}</h3>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
