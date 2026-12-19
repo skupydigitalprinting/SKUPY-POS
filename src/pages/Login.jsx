@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import FirstPin from '../components/FirstPin'
 import { LogIn, User, Lock, Eye, EyeOff, AlertCircle, Check } from 'lucide-react'
 
 export default function Login({ login, storeInfo, busy, authError = '' }) {
@@ -7,6 +8,7 @@ export default function Login({ login, storeInfo, busy, authError = '' }) {
   const [showPass, setShowPass] = useState(false)
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState('')
+  const [changePin, setChangePin] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleSubmit = async (e) => {
@@ -16,13 +18,40 @@ export default function Login({ login, storeInfo, busy, authError = '' }) {
     setLoading(true)
     try {
       const res = await login(username, password, remember)
-      if (!res.ok) setError(res.error || 'Login gagal')
+      if (res.pinChangeRequired) {
+        setShowPass(false)
+        setChangePin(true)
+      } else if (!res.ok) setError(res.error || 'Login gagal')
     } catch (err) {
       setError(err.message || 'Terjadi kesalahan')
     } finally {
       setLoading(false)
     }
   }
+
+  function resetPinForm() {
+    setChangePin(false)
+    setPassword('')
+    setError('')
+  }
+
+  async function savePin(newPin) {
+    if (busy || loading) return
+    setLoading(true)
+    try {
+      const result = await login(username,password,remember,newPin)
+      if (!result.ok) {
+        resetPinForm()
+        setError(result.error || 'Silakan masuk kembali.')
+      }
+    } catch {
+      resetPinForm()
+      setError('Periksa koneksi lalu masuk kembali.')
+    } finally { setLoading(false) }
+  }
+
+  if (changePin) return <FirstPin username={username.trim()} previous={password}
+    busy={busy || loading} onSave={savePin} onCancel={resetPinForm}/>
 
   return (
     <div className="min-h-screen w-screen flex items-center justify-center p-4 mesh-bg overflow-hidden relative">
@@ -86,6 +115,8 @@ export default function Login({ login, storeInfo, busy, authError = '' }) {
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  disabled={loading || busy}
+                  autoComplete="username"
                   placeholder="admin"
                   autoFocus
                   className="w-full pl-10 pr-3 py-3 rounded-xl text-sm transition-all"
@@ -111,6 +142,8 @@ export default function Login({ login, storeInfo, busy, authError = '' }) {
                   type={showPass ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  disabled={loading || busy}
+                  autoComplete="current-password"
                   placeholder="••••••"
                   className="w-full pl-10 pr-10 py-3 rounded-xl text-sm transition-all"
                   style={{
@@ -167,7 +200,7 @@ export default function Login({ login, storeInfo, busy, authError = '' }) {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || busy}
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold btn-press disabled:opacity-60 disabled:cursor-not-allowed mt-2"
               style={{
                 background: 'linear-gradient(135deg, var(--accent), #6366f1)',

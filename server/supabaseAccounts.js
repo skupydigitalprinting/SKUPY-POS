@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createSupabaseRecoveryDependencies } from './supabaseRecovery.js'
 import { createAccountLifecycleHandler, createSelfPasswordHandler } from './accountLifecycle.js'
 import { previewAuthConfig } from './previewAuthConfig.js'
+import { checkStaffLogin } from './staffPin.js'
 import { sessionBinding } from '../src/lib/sessionBinding.js'
 
 const auth = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -49,7 +50,14 @@ export function createSupabaseAccountDependencies(config, factory = createClient
         const result = await proof.auth.signInWithPassword({ email: data.user.email, password })
         if (!result.error && result.data?.session) {
           const identity = await proof.auth.getUser()
-          verified = !identity.error && identity.data?.user?.id === id && !!await profile(proof, id)
+          if (!identity.error && identity.data?.user?.id === id) {
+            verified = await profile(proof,id)
+            // A fresh cashier proof also needs the staff session gate.
+            if (!verified) {
+              const check = await checkStaffLogin(admin,result.data.session.access_token,id,password)
+              verified = check?.state === 'staff' && await profile(proof,id)
+            }
+          }
         }
       } finally {
         try {

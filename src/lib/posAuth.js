@@ -80,7 +80,7 @@ export function createPosAuth(client, { fetchImpl = globalThis.fetch, bindSessio
     }
   }
 
-  async function signInUsername(username, password) {
+  async function signInUsername(username, password, newPin) {
     const normalized = typeof username === 'string' ? username.trim().toLowerCase() : ''
     if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(normalized) ||
         typeof password !== 'string' || !password || password.length > 1024) {
@@ -91,15 +91,27 @@ export function createPosAuth(client, { fetchImpl = globalThis.fetch, bindSessio
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         signal: AbortSignal.timeout(25000),
-        body: JSON.stringify({ username: normalized, password }),
+        body: JSON.stringify({ username: normalized, password, newPin }),
       })
       if (!response.ok) {
         await signOut()
+        if (newPin !== undefined && response.status !== 429) return {
+          ok:false, error:response.status === 400 ? 'Gunakan PIN berbeda minimal 6 angka.'
+            : 'Perubahan PIN belum terkonfirmasi. Coba masuk dengan PIN baru atau hubungi admin.',
+        }
         return { ok: false, error: response.status === 429
           ? 'Terlalu banyak percobaan login. Coba lagi nanti.'
           : 'Login gagal. Periksa username dan password atau coba lagi.' }
       }
-      const { session } = await response.json()
+      const { session, pinChangeRequired, pinChanged } = await response.json()
+      if (newPin !== undefined) {
+        if (pinChanged !== true || session || pinChangeRequired) return denied()
+        // The proof used to rotate the PIN cannot authorize business data.
+        const fresh = await signInUsername(normalized,newPin)
+        return fresh.ok ? fresh : {ok:false,error:'PIN tersimpan. Silakan masuk kembali dengan PIN baru.'}
+      }
+      if (pinChangeRequired === true && !session) return {ok:false,pinChangeRequired:true}
+      if (pinChanged || pinChangeRequired) return denied()
       if (typeof session?.access_token !== 'string' || !session.access_token ||
           typeof session?.refresh_token !== 'string' || !session.refresh_token) {
         await signOut()
@@ -111,7 +123,8 @@ export function createPosAuth(client, { fetchImpl = globalThis.fetch, bindSessio
       return result
     } catch {
       await signOut()
-      return { ok: false, error: 'Login belum berhasil. Periksa koneksi dan coba lagi.' }
+      return { ok: false, error: newPin === undefined ? 'Login belum berhasil. Periksa koneksi dan coba lagi.'
+        : 'Perubahan PIN belum terkonfirmasi. Periksa koneksi dan coba masuk dengan PIN baru.' }
     }
   }
 

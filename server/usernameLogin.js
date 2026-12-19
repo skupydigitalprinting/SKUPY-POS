@@ -1,4 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto'
+import { validStaffPin } from '../src/utils/passwordRules.js'
 import { isIP } from 'node:net'
 
 export function createUsernameLoginHandler(options = {}) {
@@ -25,11 +26,14 @@ export function createUsernameLoginHandler(options = {}) {
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return res.status(415).json({ error: 'Format permintaan tidak didukung.' })
     }
-    const { username, password } = req.body || {}
+    const { username, password, newPin } = req.body || {}
     const normalized = typeof username === 'string' ? username.trim().toLowerCase() : ''
     if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(normalized) ||
         typeof password !== 'string' || password.length < 1 || password.length > 1024) {
       return res.status(400).json({ error: 'Username atau password tidak valid.' })
+    }
+    if (newPin !== undefined && (!validStaffPin(newPin) || newPin === password)) {
+      return res.status(400).json({ error:'Gunakan PIN baru minimal 6 angka yang berbeda.' })
     }
     try {
       const ip = options.getClientIp(req)
@@ -46,8 +50,14 @@ export function createUsernameLoginHandler(options = {}) {
       const dummyId = '00000000-0000-4000-8000-000000000000'
       const email = await options.getAuthEmail(authId || dummyId)
       // Unknown accounts still traverse directory + Auth; never authorize dummy work.
-      const session = await options.authenticate(email || 'unmapped-login@skupy.invalid', password, authId || dummyId)
-      if (!authId || !email || typeof session?.access_token !== 'string' || !session.access_token ||
+      const session = await options.authenticate(email || 'unmapped-login@skupy.invalid', password, authId || dummyId, newPin)
+      if (!authId || !email) return await denyLogin()
+      if (newPin !== undefined) {
+        if (session?.pinChanged !== true) return await denyLogin()
+        return res.status(200).json({pinChanged:true})
+      }
+      if (session?.pinChangeRequired === true) return res.status(200).json({pinChangeRequired:true})
+      if (typeof session?.access_token !== 'string' || !session.access_token ||
           typeof session?.refresh_token !== 'string' || !session.refresh_token) return await denyLogin()
       return res.status(200).json({ session: { access_token: session.access_token, refresh_token: session.refresh_token } })
     } catch {

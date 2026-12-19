@@ -1,3 +1,4 @@
+import { checkStaffLogin, replaceTemporaryPin } from './staffPin.js'
 import { loginProfile } from '../src/lib/productionProfile.js'
 import { createClient } from '@supabase/supabase-js'
 import { createUsernameLoginHandler } from './usernameLogin.js'
@@ -5,7 +6,7 @@ import { previewAuthConfig } from './previewAuthConfig.js'
 
 const authOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
 
-export function createSupabaseLoginDependencies({ url, anonKey, serviceKey }, factory = createClient) {
+export function createSupabaseLoginDependencies({ url, anonKey, serviceKey, hmacSecret }, factory = createClient) {
   const admin = factory(url, serviceKey, authOptions)
   return {
     consumeAttempt: async keys => {
@@ -24,7 +25,7 @@ export function createSupabaseLoginDependencies({ url, anonKey, serviceKey }, fa
       if (error) throw new Error('Auth directory unavailable')
       return data?.user?.email || null
     },
-    authenticate: async (email, password, expectedId) => {
+    authenticate: async (email, password, expectedId, newPin) => {
       // Never sign in on the service-role client, or reuse a user's client.
       const userClient = factory(url, anonKey, authOptions)
       const reject = async () => { try { await userClient.auth.signOut({ scope: 'local' }) } catch {} return null }
@@ -33,8 +34,19 @@ export function createSupabaseLoginDependencies({ url, anonKey, serviceKey }, fa
         if (error || !data?.session) return await reject()
         const identity = await userClient.auth.getUser()
         if (identity.error || identity.data?.user?.id !== expectedId) return await reject()
+        const proof = await checkStaffLogin(admin,data.session.access_token,expectedId,password)
+        if (!proof) return await reject()
+        if (proof.state === 'pin_required') {
+          const response = newPin === undefined ? {pinChangeRequired:true}
+            : await replaceTemporaryPin(admin,proof,newPin,hmacSecret)
+          await reject()
+          return response
+        }
+        if (newPin !== undefined) return await reject()
         const profile = await loginProfile(userClient)
-        if (!profile?.id || profile.auth_user_id !== expectedId) return await reject()
+        if (!profile?.id || profile.auth_user_id !== expectedId ||
+          (proof.state === 'staff' ? !['production','staff'].includes(profile.role) :
+            !['owner','admin'].includes(profile.role))) return await reject()
         return { access_token: data.session.access_token, refresh_token: data.session.refresh_token }
       } catch {
         await reject()

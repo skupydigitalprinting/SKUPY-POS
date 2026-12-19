@@ -68,17 +68,19 @@ test('production Supabase target is rejected even in preview', async () => {
   assert.equal(response.code, 503)
 })
 
-function sdkFixture({ authId = 'mapped-id', profile = true, passwordError = false } = {}) {
+const mappedId = 'd0200000-1234-4000-8000-111111111111'
+const access = 'header.'+Buffer.from(JSON.stringify({sub:mappedId,session_id:'d0200000-1234-4000-8000-222222222222'})).toString('base64url')+'.test'
+function sdkFixture({ authId = mappedId, profile = true, passwordError = false } = {}) {
   const created = []
   const createClient = (_url, key, options) => {
     created.push({ key, options })
     if (key === 'service') return {
-      rpc: async (name) => name === 'pos_consume_login_attempt' ? { data: true } : { data: [{ auth_user_id: 'mapped-id' }] },
+      rpc: async (name) => name === 'pos_consume_login_attempt' ? { data: true } : name==='pos_staff_login' ? {data:'staff'} : { data: [{ auth_user_id: mappedId }] },
       auth: { admin: { getUserById: async () => ({ data: { user: { email: 'internal@example.test' } } }) } },
     }
     return {
       auth: {
-        signInWithPassword: async () => ({ error: passwordError ? { message: 'wrong' } : null, data: { session: { access_token: 'a', refresh_token: 'r' } } }),
+        signInWithPassword: async () => ({ error: passwordError ? { message: 'wrong' } : null, data: { session: { access_token: access, refresh_token: 'r' } } }),
         getUser: async () => ({ data: { user: { id: authId } } }),
         signOut: async () => ({ error: null }),
       },
@@ -91,10 +93,10 @@ function sdkFixture({ authId = 'mapped-id', profile = true, passwordError = fals
 
 test('each password verification uses its own unprivileged Auth client', async () => {
   const { deps, created } = sdkFixture()
-  assert.equal(await deps.resolveAuthUserId('kasir'), 'mapped-id')
-  assert.equal(await deps.getAuthEmail('mapped-id'), 'internal@example.test')
-  assert.deepEqual(await deps.authenticate('internal@example.test', 'dummy', 'mapped-id'), { access_token: 'a', refresh_token: 'r' })
-  await deps.authenticate('internal@example.test', 'dummy', 'mapped-id')
+  assert.equal(await deps.resolveAuthUserId('kasir'), mappedId)
+  assert.equal(await deps.getAuthEmail(mappedId), 'internal@example.test')
+  assert.deepEqual(await deps.authenticate('internal@example.test', 'dummy', mappedId), { access_token: access, refresh_token: 'r' })
+  await deps.authenticate('internal@example.test', 'dummy', mappedId)
   assert.deepEqual(created.map(c => c.key), ['service', 'anon', 'anon'])
   assert.ok(created.every(c => c.options.auth.persistSession === false && c.options.auth.autoRefreshToken === false))
 })
@@ -102,6 +104,6 @@ test('each password verification uses its own unprivileged Auth client', async (
 test('mismatched Auth identity, missing mapping and invalid passwords are denied', async () => {
   for (const options of [{ authId: 'another-user' }, { profile: false }, { passwordError: true }]) {
     const { deps } = sdkFixture(options)
-    assert.equal(await deps.authenticate('internal@example.test', 'dummy', 'mapped-id'), null)
+    assert.equal(await deps.authenticate('internal@example.test', 'dummy', mappedId), null)
   }
 })

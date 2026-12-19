@@ -129,7 +129,7 @@ export function createAuthSessionController({
     })
   }
 
-  function signIn(username, password, remember = false) {
+  function signIn(username, password, remember = false, newPin) {
     if (cleanupRequired) return Promise.resolve(blocked())
     const current = advanceGeneration()
     invalidate('checking')
@@ -143,7 +143,13 @@ export function createAuthSessionController({
       try {
         await choosePersistence(Boolean(remember))
         if (current !== generation) return cancelled()
-        result = await auth.signInUsername(username, password)
+        result = await auth.signInUsername(username, password, newPin)
+        if (current === generation && result?.ok === false && result.pinChangeRequired === true) {
+          await clearCredentials()
+          if (current !== generation) return cancelled()
+          invalidate('signedOut')
+          return {ok:false,pinChangeRequired:true}
+        }
       } catch {
         result = failure(null, VERIFICATION_ERROR)
       }
