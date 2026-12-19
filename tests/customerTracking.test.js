@@ -5,19 +5,21 @@ import { createServer as httpServer } from 'node:http'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-test('public design demo has exactly three in-progress images and no sale or handoff to Cetak', async t => {
+test('public demo shows two Cetak updates and keeps the three Desain updates plus the final design', async t => {
   const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-demo-render-test',
     server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
   t.after(() => vite.close())
   const {default:DesignDemo}=await vite.ssrLoadModule('/src/demo/DesignDemo.jsx')
   const html=renderToStaticMarkup(React.createElement(DesignDemo))
-  assert.match(html,/Demo/)
-  assert.match(html,/Desain sedang dibuat/)
-  assert.match(html,/aria-valuenow="13"/)
-  assert.match(html,/aria-label="Foto tahap Desain"/)
-  assert.equal(html.match(/class="ct-thumb"/g)?.length,3)
-  assert.match(html,/aria-current="step"[^>]*>.*?<strong>Desain<\/strong>/)
-  assert.match(html,/class="ct-next"[^>]*>.*?<strong>Cetak<\/strong>/)
+  assert.match(html,/Demo Cetak/)
+  assert.match(html,/Sedang dicetak/)
+  assert.match(html,/aria-valuenow="25"/)
+  assert.match(html,/aria-label="Foto tahap Cetak"/)
+  assert.equal(html.match(/class="ct-thumb"/g)?.length,2)
+  const rows=html.split('<li ').slice(1)
+  assert.match(rows[1],/class="ct-done".*?aria-label="Lihat galeri Desain".*?4 foto/)
+  assert.match(rows[2],/aria-current="step".*?aria-label="Lihat galeri Cetak".*?2 foto/)
+  assert.match(rows[3],/class="ct-next".*?<strong>Press<\/strong>/)
   assert.doesNotMatch(html,/Pembayaran|invoice|wa\.me|Lihat foto Order|SKP-INV|Lunas|diperbarui otomatis/i)
 })
 

@@ -119,7 +119,7 @@ export default function CustomerStatus({job,error,read,steps,mode,demo=false}){
     <div className="ct-wrap">
       <header className="ct-top"><div><img src="/skupy-logo.png" width="38" height="38" alt=""/>
         <strong>{job?.shop || 'SKUPY'}</strong></div>
-        {demo ? <span className="ct-demo-label">Demo Desain</span> :
+        {demo ? <span className="ct-demo-label">Demo {current || 'Selesai'}</span> :
           job && <span><small>No. invoice</small>{job.invoice}</span>}
       </header>
       {error && <p role="alert" className="ct-notice">{error}</p>}
