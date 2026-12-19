@@ -52,3 +52,15 @@
 .pt-root input:not([type=file]) {font-size:16px}
 .pt-root input::placeholder {color:#aaa9bd;opacity:1}
 .pt-root .pt-hero.flex {display:flex}
+
+.pt-root .design-report {padding:clamp(12px,3vw,22px)}
+.design-report th,.design-report td {padding:9px 2px;border-bottom:1px solid var(--border)}
+.design-report th:first-child {text-align:left;width:30%;overflow-wrap:anywhere}
+.design-report thead {font-size:12px;color:var(--text-secondary)}
+.design-report tbody {font-size:15px}
+.design-report tbody th {font-weight:600}
+@media (max-width:420px) {
+  .design-report th:first-child {width:26%}
+  .design-report thead {font-size:11px}
+  .design-report tbody {font-size:13px}
+}

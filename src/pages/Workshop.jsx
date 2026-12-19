@@ -5,7 +5,7 @@ import { divisions } from '../lib/productionProfile'
 import { Editor } from '../components/ProductionEditor'
 import { modes, stages } from '../components/ProductionTrack'
 
-export function Team() {
+export function Team({onChanged}) {
   const [members,setMembers] = useState([])
   const [busy,setBusy] = useState(false)
   const [message,setMessage] = useState('')
@@ -21,6 +21,7 @@ export function Team() {
       })
       if (error || !data) throw new Error()
       setMembers(data)
+      if (person) onChanged?.()
       setMessage(!data.length ? 'Belum ada akun staf aktif.' : person ? 'Tersimpan. Masuk ulang di HP untuk langsung menerapkan perubahan.' : '')
     } catch { setMessage('Gagal memuat atau menyimpan divisi. Periksa koneksi dan migrasi produksi 019.') }
     finally { setBusy(false) }

@@ -114,3 +114,24 @@ test('rejected resend retains evidence until safe abandon, which also recovers a
   assert.equal(result.data.invoice_no, 'INV-TEST')
   assert.equal(f.storage.values().length, 0)
 })
+
+test('manual designer is bound to the durable checkout, including ambiguous retries', async () => {
+  const f = fixture(), chosen = { ...request, designerId: id(12) }
+  assert.equal((await f.make().submit({ ...request, designerId: 'invalid' })).ok, false)
+  assert.equal(f.calls.length, 0)
+  f.scripts.push(() => { throw new Error('Offline') })
+  await f.make().submit(chosen)
+  assert.deepEqual(f.calls[0].args.p_request, chosen)
+  const operation = f.calls[0].args.p_operation_id
+  assert.equal((await f.make().submit({ ...request, designerId: id(13) })).needsReconciliation, true)
+  assert.equal(f.calls.length, 1)
+  f.scripts.push(() => f.result(operation))
+  assert.equal((await f.make().reconcile()).needsReconciliation, true)
+  f.scripts.push(() => ({ data: { state: 'unknown' } }), () => {
+    const receipt = f.result(operation)
+    receipt.data.request = chosen
+    return receipt
+  })
+  assert.equal((await f.make().resume()).ok, true)
+  assert.deepEqual(f.calls.at(-1).args.p_request, chosen)
+})

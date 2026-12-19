@@ -196,6 +196,7 @@ const productToDB = (p) => ({
 
 const trxFromDB = (r) => ({
   id: r.id,
+  bookId: r.book_id,
   version: Number.isSafeInteger(Number(r.version)) && r.version != null ? Number(r.version) : null,
   invoiceNo: r.invoice_no,
   orderNo: r.order_no || '',
@@ -1583,6 +1584,7 @@ export function useStore(verifiedSession = null) {
   const addTransaction = useCallback(async (trx) => wrap(async () => {
     if (secureAuthEnabled) return checkoutWorkflow.submit({
       bookId: writeBookId, customerId: trx.customerId || null, customerName: trx.customer,
+      designerId: trx.designerId,
       items: trx.items, discount: trx.discount, paid: trx.paid,
       method: trx.paymentMethod === 'hutang' && trx.paid > 0 ? trx.receiptMethod : trx.paymentMethod,
       dueDate: trx.dueDate || null, notes: trx.notes || '',

@@ -13,6 +13,9 @@ export function normalizeCheckoutRequest(value) {
       || !Number.isFinite(Date.parse(value.dueDate)) || new Date(value.dueDate).toISOString().slice(0, 10) !== value.dueDate))) {
     throw new Error('Data checkout belum lengkap.')
   }
+  if (value.designerId != null && (typeof value.designerId !== 'string' || !uuid.test(value.designerId))) {
+    throw new Error('Pilih ulang PIC Desain.')
+  }
   const quote = calculateInvoiceChange({ items: value.items, discount: value.discount, tax: 0, paid: value.paid })
   if (value.items.length > 1000 || quote.overpaid || (quote.remaining > 0 && (!value.customerId || !value.dueDate))
     || (value.paid > 0 && value.method === 'hutang')) throw new Error('Periksa pelanggan, jatuh tempo, nominal dan metode DP.')
@@ -21,7 +24,8 @@ export function normalizeCheckoutRequest(value) {
     return { productId: item.productId, name: item.name, price: item.price, qty: item.qty, unit: item.unit }
   })
   return { bookId: value.bookId, customerId: value.customerId, customerName: value.customerName.trim(), items,
-    discount: value.discount, paid: value.paid, method: value.method, dueDate: value.dueDate, notes: value.notes }
+    discount: value.discount, paid: value.paid, method: value.method, dueDate: value.dueDate, notes: value.notes,
+    ...(value.designerId ? { designerId: value.designerId } : {}) }
 }
 
 export function createCheckoutClient({ client, scope, actorId, isCurrent, storage = globalThis.localStorage,
@@ -98,7 +102,9 @@ export function createCheckoutClient({ client, scope, actorId, isCurrent, storag
       if (!existing && rollback.has(response.error.code)) {
         clear()
         if (storage.getItem(key) !== null) return uncertain(intent.operationId)
-        return { ok: false, error: 'Checkout ditolak dan tidak disimpan. Periksa barang, pelanggan dan akses Book.' }
+        return { ok: false, error: response.error.message === 'PIC Desain tidak tersedia'
+          ? 'PIC Desain tidak tersedia. Pilih ulang sebelum checkout.'
+          : 'Checkout ditolak dan tidak disimpan. Periksa barang, pelanggan dan akses Book.' }
       }
       return uncertain(intent.operationId)
     }

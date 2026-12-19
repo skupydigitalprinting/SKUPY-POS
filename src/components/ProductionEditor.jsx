@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ArrowLeft, Camera, Copy, MessageCircle } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { modes, stages, Progress, Timeline } from './ProductionTrack'
+import { OrderDesigner } from './DesignTeam'
 
 async function compress(file) {
   const image = await createImageBitmap(file)
@@ -19,7 +20,7 @@ async function compress(file) {
   } finally { image.close() }
 }
 
-export function Editor({ order, current, back, saved, worker = false }) {
+export function Editor({ order, current, back, saved, worker = false, designer, onAssigned }) {
   const [mode,setMode] = useState('jersey')
   const [photo,setPhoto] = useState('')
   const [note,setNote] = useState('')
@@ -63,6 +64,8 @@ export function Editor({ order, current, back, saved, worker = false }) {
     {!current && <div className="flex gap-2">{Object.entries(modes).map(([key,name])=>
       <button key={key} disabled={busy} aria-pressed={key===mode} onClick={()=>setMode(key)}>{name}</button>)}</div>}
     <Progress job={job}/>
+    {!worker && onAssigned && <OrderDesigner order={order} designer={designer} locked={index>1}
+      busy={busy} setBusy={setBusy} onAssigned={onAssigned}/>}
     <div className="grid md:grid-cols-2 gap-4 items-start">
       <div className="space-y-4">
         {steps[index] && <section className="pt-panel space-y-3">

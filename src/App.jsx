@@ -302,6 +302,7 @@ function AppShell({ verifiedSession = null }) {
       deleteDebtPayment={store.deleteDebtPayment}
     />,
     kasir: <Kasir
+      bookId={store.activeBookId || store.defaultBookId}
       products={store.products}
       customers={scopedCustomers}
       addTransaction={store.addTransaction}
@@ -323,7 +324,8 @@ function AppShell({ verifiedSession = null }) {
       deleteProduct={store.deleteProduct}
       busy={store.busy}
     />,
-    production: <Production owner={isOwner} key={store.activeBookId || 'all'} transactions={scopedTransactions} verified={!!verifiedSession} />,
+    production: <Production owner={isOwner} manager={canSeeAll} bookId={store.activeBookId}
+      key={store.activeBookId || 'all'} transactions={scopedTransactions} verified={!!verifiedSession} />,
     order: <Order
       transactions={scopedTransactions}
       products={store.products}
