@@ -9,7 +9,7 @@ Aplikasi kasir (POS) modern premium untuk usaha printing — luxury dark UI, gla
 - **Recharts** (charts)
 - **Supabase** (Postgres + Storage + Realtime)
 - **xlsx** (professional Excel export)
-- **html2canvas** (invoice → JPEG for WhatsApp)
+- **html2canvas** (invoice → PNG untuk WhatsApp)
 
 ## 🆕 What's new (v3)
 - **Customers** module — CRUD + statistics + transaction history
@@ -111,9 +111,10 @@ npm run dev
 - Tabel item premium
 - **Rekening bank pakai font Bree Serif** (highlight di box hitam)
 - Summary card dengan total + DP/sisa
-- **Tombol Share via WhatsApp sebagai JPEG** (bukan teks):
-  - Mobile / browser support: Web Share API native dengan file → langsung pilih WhatsApp
-  - Fallback: download JPEG + buka WhatsApp Web dengan caption (user attach manual)
+- **WhatsApp + caption** untuk invoice dengan link progres
+  - Di Mac, iPhone, dan iPad dengan dukungan salin PNG, POS menyalin gambar dan membuka draf WhatsApp berisi link progres. Tunggu teks muncul di chat, lalu tempel gambar satu kali. Cek caption sebelum menekan Kirim.
+  - Di pratinjau invoice, kasir dapat mengisi nomor WhatsApp Indonesia untuk satu kali berbagi tanpa mengubah nomor pelanggan. Untuk tes, isi nomor sendiri.
+  - Perangkat lain dapat memakai menu berbagi bawaan. Jika WhatsApp mengabaikan teks, pilih WhatsApp + caption atau Salin caption. QR progres tetap tersedia pada PNG.
 - Tombol Download JPEG terpisah
 - Print A4 friendly (`@page size: A4`)
 
@@ -192,7 +193,7 @@ supabase/
 
 **Logo tidak muncul setelah upload** → cek bucket `logos` di Supabase Dashboard → Storage. Pastikan public access enabled.
 
-**WhatsApp share buka tab kosong** → di desktop browser tanpa Web Share API support, fallback akan download JPEG dan buka WhatsApp Web — user perlu attach JPEG manual.
+**Chat WhatsApp tidak terbuka** → Setelah gambar disalin, pilih **Buka ulang chat**. Jika izin papan klip ditolak, izinkan penyalinan atau gunakan **Unduh gambar** dan **Salin caption**.
 
 ---
 

@@ -1258,6 +1258,11 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     {invoiceShareLabel(invoiceShare?.mode, checkoutWorkflow
                       ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp')}
                   </button>
+                  {invoiceShare?.mode === 'caption' && (
+                    <p className="col-span-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                      Tunggu link muncul di chat, lalu tempel gambar satu kali agar teks menjadi caption.
+                    </p>
+                  )}
                   {invoiceShare?.mode === 'clipboard' && (
                     <p className="col-span-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
                       Tempel gambar di chat WhatsApp sebelum mengirim.

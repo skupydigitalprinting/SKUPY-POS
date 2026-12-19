@@ -35,11 +35,19 @@ export function invoiceMessage(t, link, shop = 'SKUPY') {
 export function invoiceShareLabel(mode, nativeLabel) {
   switch (mode) {
     case 'native': return nativeLabel
+    case 'caption': return 'WhatsApp + caption'
     case 'clipboard': return 'Salin gambar & buka WhatsApp'
     case 'manual': return 'Pilihan WhatsApp'
     case 'retry': return 'Coba siapkan invoice lagi'
     default: return 'Menyiapkan invoice…'
   }
+}
+
+// Opening the generic contact picker can forward just the text, leaving
+// nowhere to paste the image. Require an Indonesian mobile number here.
+function captionPhone(value) {
+  const number = String(value ?? '').replace(/[\s().-]/g, '')
+  return /^(?:\+?62|0)?8\d{8,11}$/.test(number) ? number : ''
 }
 
 // Only prepare in memory. The actual share or clipboard write must start
@@ -59,8 +67,17 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
   const copyImage = typeof api.clipboard?.write === 'function' && typeof Item === 'function'
     ? () => api.clipboard.write([new Item({ 'image/png': blob })])
     : null
+  // canShare describes the browser, not whether WhatsApp retains text on Apple.
+  // Put the caption in the chat first. Pasting the PNG promotes it to a caption.
+  const apple = /Mac|iPhone|iPad|iPod/i.test([api.userAgentData?.platform, api.platform, api.userAgent].join(' '))
+  const captionUrl = link && copyImage ? value => {
+    const phone = captionPhone(value)
+    return phone ? buildWaLink(phone, text) : null
+  } : null
+  const mode = captionUrl && (apple || !share) ? 'caption'
+    : share ? 'native' : copyImage ? 'clipboard' : 'manual'
   return {
-    mode: share ? 'native' : copyImage ? 'clipboard' : 'manual',
+    mode, captionUrl, phone: captionPhone(t.customerPhone), text,
     share, copyImage, waUrl, link, blob, filename,
   }
 }

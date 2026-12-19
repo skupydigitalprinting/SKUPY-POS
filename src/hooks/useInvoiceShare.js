@@ -57,7 +57,7 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
   const current = prepared?.transaction === transaction ? prepared : null
   const file = current?.job?.active ? current : null
   const mode = current?.error ? 'retry' : file?.mode
-  const run = useCallback(async (method = mode) => {
+  const run = useCallback(async (method = mode, recipient = file?.phone) => {
     if (method === 'retry') {
       setAttempt(n => n + 1)
       return
@@ -67,22 +67,31 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       setInfo({ kind: 'info', fallback: true, text: 'Browser ini belum mendukung berbagi atau menyalin gambar. Buka chat dan unduh gambar invoice jika diperlukan.' })
       return
     }
+    const caption = method === 'caption'
+    const destination = caption ? file.captionUrl?.(recipient) : file.waUrl
+    if (caption && !destination) {
+      setInfo({ caption, text: 'Masukkan nomor tujuan untuk membuka chat dengan caption.' })
+      return
+    }
     const { job } = file
     job.busy = true
     setBusy(true)
-    setInfo(null)
+    setInfo(caption ? { caption, text: 'Menyalin gambar invoice…' } : null)
     try {
       if (method === 'native') {
         // Nothing asynchronous may precede this call in the click handler.
         await file.share()
-        if (job.active) setInfo({ kind: 'success', text: file.link
-          ? 'Cek keterangan gambar di WhatsApp. Jika tautan tidak ikut, salin di sini. QR juga ada di invoice.'
+        if (job.active) setInfo({ kind: 'success', text: file.captionUrl
+          ? 'Periksa caption di WhatsApp. Jika kosong, gunakan WhatsApp + caption.'
+          : file.link ? 'Jika caption kosong, salin caption ke WhatsApp sebelum mengirim.'
           : 'Periksa gambar dan penerima di WhatsApp.' })
       } else {
         await file.copyImage()
         if (!job.active) return
-        setInfo({ kind: 'success', fallback: true, text: 'Gambar disalin. Tempel di chat WhatsApp (Ctrl+V atau ⌘V), lalu periksa pesan sebelum mengirim.' })
-        window.open(file.waUrl, '_blank', 'noopener,noreferrer')
+        setInfo({ kind: 'success', fallback: true, caption, destination, text: caption
+          ? 'Gambar disalin. Tunggu teks dan link muncul di chat, lalu tempel gambar satu kali. Periksa caption sebelum menekan Kirim.'
+          : 'Gambar disalin. Tempel di chat WhatsApp, lalu periksa pesan sebelum mengirim.' })
+        window.open(destination, '_blank', 'noopener,noreferrer')
       }
     } catch (err) {
       if (!job.active) return
@@ -90,7 +99,7 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
         setInfo({ kind: 'info', fallback: true, text: 'Berbagi dibatalkan. Jika WhatsApp tidak muncul di daftar aplikasi, gunakan pilihan di bawah.' })
         return
       }
-      setInfo({ kind: 'error', fallback: true, text: method === 'native'
+      setInfo({ kind: 'error', fallback: true, caption, text: method === 'native'
         ? 'Menu berbagi gagal dibuka. Coba lagi atau gunakan pilihan di bawah.'
         : 'Gambar belum disalin. Izinkan akses papan klip atau unduh gambar invoice.' })
     } finally {

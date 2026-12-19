@@ -10,6 +10,54 @@ const origin='https://pos.skupy.id'
 const png=new Blob(['invoice'],{type:'image/png'})
 const link=progressUrl(token,origin)
 
+class ClipboardEntry {
+  constructor(types) { this.types = types }
+}
+
+test('Apple uses a prefilled WhatsApp draft even if the OS claims it supports file and text sharing', async () => {
+  for (const platform of ['MacIntel', 'iPhone', 'iPad']) {
+    const writes = []
+    const api = { platform, canShare: () => true, share: assert.fail,
+      clipboard: { write: async items => writes.push(items) } }
+    const ready = prepareInvoiceShare(tx, png, link, 'SKUPY', api, ClipboardEntry)
+    assert.equal(ready.mode, 'caption')
+    assert.equal(writes.length, 0)
+    const target = new URL(ready.captionUrl(ready.phone))
+    assert.equal(target.pathname, '/6281234567890')
+    assert.equal(target.searchParams.get('text'), invoiceMessage(tx, link))
+    assert.equal(target.searchParams.get('text').split(link).length, 2)
+    await ready.copyImage()
+    assert.equal(writes[0][0].types['image/png'], png)
+    assert.equal(typeof ready.share, 'function')
+  }
+})
+
+test('caption needs a specific recipient, allows a one-time self test, and never mutates the order', () => {
+  const api = { platform: 'MacIntel', clipboard: { write: assert.fail } }
+  const order = Object.freeze({ ...tx, customerPhone: '' })
+  const ready = prepareInvoiceShare(order, png, link, 'SKUPY', api, ClipboardEntry)
+  assert.equal(ready.mode, 'caption')
+  assert.equal(ready.phone, '')
+  for (const value of ['', '123', '081234567890abc', '081234567890&text=oops', '+155512345678', '0812345678901234567']) {
+    assert.equal(ready.captionUrl(value), null)
+  }
+  const url = new URL(ready.captionUrl('+62 812-3456-7891'))
+  assert.equal(url.pathname, '/6281234567891')
+  assert.equal(url.searchParams.get('text'), invoiceMessage(order, link))
+  assert.equal(order.customerPhone, '')
+})
+
+test('Android keeps direct native sharing plus caption option, and old invoices still share without a progress link', () => {
+  const api = { platform: 'Linux armv8l', userAgent: 'Android', clipboard: { write: assert.fail },
+    canShare: () => true, share: assert.fail }
+  const android = prepareInvoiceShare(tx, png, link, 'SKUPY', api, ClipboardEntry)
+  assert.equal(android.mode, 'native')
+  assert.ok(new URL(android.captionUrl(tx.customerPhone)).searchParams.get('text').includes(link))
+  const legacy = prepareInvoiceShare(tx, png, null, 'SKUPY', { ...api, platform: 'MacIntel' }, ClipboardEntry)
+  assert.equal(legacy.mode, 'native')
+  assert.equal(legacy.captionUrl, null)
+})
+
 test('one synchronous share call carries the PNG and the complete caption, even on retry',async()=>{
   const calls=[]
   const api={canShare:({files})=>files.length===1,share:payload=>{calls.push(payload);return Promise.resolve()}}
@@ -40,7 +88,7 @@ test('when file sharing is unavailable, copy the PNG and preserve the caption in
   const api={canShare:()=>false,share:assert.fail,clipboard:{write:async items=>writes.push(items)}}
   class Item {constructor(types){this.types=types}}
   const ready=prepareInvoiceShare(tx,png,link,'SKUPY',api,Item)
-  assert.equal(ready.mode,'clipboard')
+  assert.equal(ready.mode,'caption')
   assert.equal(writes.length,0)
   await ready.copyImage()
   assert.equal(writes[0][0].types['image/png'],png)
