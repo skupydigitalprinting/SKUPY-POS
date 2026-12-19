@@ -5,6 +5,22 @@ import { createServer as httpServer } from 'node:http'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+test('public design demo has exactly three in-progress images and no sale or handoff to Cetak', async t => {
+  const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-demo-render-test',
+    server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
+  t.after(() => vite.close())
+  const {default:DesignDemo}=await vite.ssrLoadModule('/src/demo/DesignDemo.jsx')
+  const html=renderToStaticMarkup(React.createElement(DesignDemo))
+  assert.match(html,/Demo/)
+  assert.match(html,/Desain sedang dibuat/)
+  assert.match(html,/aria-valuenow="13"/)
+  assert.match(html,/aria-label="Foto tahap Desain"/)
+  assert.equal(html.match(/class="ct-thumb"/g)?.length,3)
+  assert.match(html,/aria-current="step"[^>]*>.*?<strong>Desain<\/strong>/)
+  assert.match(html,/class="ct-next"[^>]*>.*?<strong>Cetak<\/strong>/)
+  assert.doesNotMatch(html,/Pembayaran|invoice|wa\.me|Lihat foto Order|SKP-INV|Lunas|diperbarui otomatis/i)
+})
+
 test('public tracking shows the current stage, proof of work and payment without exposing internal details', async t => {
   const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-track-render-test',
     server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })

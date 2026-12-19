@@ -101,7 +101,7 @@ function Receipt({job}) {
   </section>
 }
 
-export default function CustomerStatus({job,error,read,steps,mode}){
+export default function CustomerStatus({job,error,read,steps,mode,demo=false}){
   const [view,setView]=useState(null)
   const count=job?.history?.length || 0
   const waiting=job && !job.mode
@@ -119,7 +119,8 @@ export default function CustomerStatus({job,error,read,steps,mode}){
     <div className="ct-wrap">
       <header className="ct-top"><div><img src="/skupy-logo.png" width="38" height="38" alt=""/>
         <strong>{job?.shop || 'SKUPY'}</strong></div>
-        {job && <span><small>No. invoice</small>{job.invoice}</span>}
+        {demo ? <span className="ct-demo-label">Demo Desain</span> :
+          job && <span><small>No. invoice</small>{job.invoice}</span>}
       </header>
       {error && <p role="alert" className="ct-notice">{error}</p>}
       {!job && !error && <section className="ct-panel ct-notice" role="status">
@@ -158,14 +159,14 @@ export default function CustomerStatus({job,error,read,steps,mode}){
               </div>
               {total>0 ? <button className="ct-photo" aria-label={'Lihat galeri '+name} onClick={()=>openGallery(i)}>
                 <Camera size={15}/>{total+(entry?1:0)} foto</button> :
-                entry && <StagePhoto job={job} index={i} name={name} read={read} latest={!hasGallery && i===count-1}/>}
+                entry && !demo && <StagePhoto job={job} index={i} name={name} read={read} latest={!hasGallery && i===count-1}/>}
               {active && <span className="ct-badge"><i/>Sedang diproses</span>}
             </li>
           })}</ol>
         </section>}
-        <Receipt job={job}/>
+        {!demo && <Receipt job={job}/>}
       </div>}
-      {job && !error && <footer>Progres diperbarui otomatis</footer>}
+      {job && !error && <footer>{demo?'Data contoh · Geser foto atau ketuk untuk memperbesar.':'Progres diperbarui otomatis'}</footer>}
     </div>
   </main>
 }

@@ -2,12 +2,10 @@ import React, { useEffect, useState } from 'react'
 import { Check, X, ZoomIn } from 'lucide-react'
 import CustomerStatus from './CustomerStatus'
 import { photoTime } from '../utils/productionPhoto'
+import { modes, stages } from '../utils/productionStages'
 import './production.css'
 
-export const modes = { jersey: 'Produksi Jersey', press: 'Print Press Saja' }
-export function stages(mode) {
-  return ['Order', 'Desain', 'Cetak', 'Press', ...(mode === 'jersey' ? ['Cutting', 'Jahit', 'Finishing'] : []), 'Selesai']
-}
+export { modes, stages }
 
 // Public read uses only the project anon key, even on a logged-in cashier's phone.
 async function read(ticket, picture, signal) {

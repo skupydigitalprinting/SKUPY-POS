@@ -1,0 +1,13 @@
+.ct-top .ct-demo-label {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:6px 12px;
+  border-radius:20px;
+  color:#d6caff;
+  background:#8c64ff26;
+  font-size:12px;
+  font-weight:650;
+}
+.ct-gallery .ct-gallery-frame {height:auto;aspect-ratio:5/3}
+.ct-gallery .ct-gallery-cover img {object-fit:contain}
