@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Camera, Check, MessageCircle, X, ZoomIn } from 'lucide-react'
-import { formatRupiah } from '../utils/helpers'
+import { Check, X, ZoomIn } from 'lucide-react'
+import CustomerStatus from './CustomerStatus'
 import './production.css'
 
 export const modes = { jersey: 'Produksi Jersey', press: 'Print Press Saja' }
@@ -84,30 +84,18 @@ export default function ProductionTrack({ ticket }) {
     async function update() {
       try {
         const data = await read(ticket,null,controller.signal)
+        if (controller.signal.aborted) return
         setJob(data && {...data,token:ticket})
         setError('')
-      } catch { setError('Koneksi terputus. Mencoba lagi dalam 20 detik.') }
+      } catch {
+        if (controller.signal.aborted) return
+        setError('Koneksi terputus. Mencoba lagi dalam 20 detik.')
+      }
       if (!controller.signal.aborted) timer=setTimeout(update,20000)
     }
     update()
     return ()=>{ controller.abort(); clearTimeout(timer) }
   },[ticket])
-  const balance = Math.max(0,job?.total-job?.paid)
-  const phone = job?.phone?.replace(/\D/g,'').replace(/^0/,'62')
-  return <main className="pt-root h-dvh overflow-y-auto">
-    <div className="max-w-xl mx-auto space-y-4 p-4 sm:p-7">
-      <div className="flex items-center gap-2"><Camera size={20}/><b>{job?.shop || 'SKUPY Track'}</b>
-        <span className="ml-auto text-xs">{job?.invoice}</span></div>
-      {error && <p role="alert">{error}</p>}
-      {!job && !error && <p>{job===null?'Tautan tidak tersedia. Hubungi admin.':'Memuat progres…'}</p>}
-      {job && <><Progress job={job}/><Timeline job={job}/>
-        <section className="pt-panel space-y-3"><h3>Pembayaran</h3>
-          {[['Total',job.total],['Sudah dibayar',job.paid],['Sisa tagihan',balance]].map(([label,v])=>
-            <div className="flex justify-between" key={label}>{label}<b>{formatRupiah(v)}</b></div>)}
-          {!balance ? <b className="text-emerald-400">Lunas</b> : phone ?
-            <a className="pt-primary" href={'https://wa.me/'+phone+'?text='+encodeURIComponent('Halo, saya ingin melunasi '+job.invoice+' sebesar '+formatRupiah(balance)+'. Mohon informasi pembayaran.')}>
-              <MessageCircle size={18}/>Pelunasan via WhatsApp</a> : <p>Hubungi admin untuk pelunasan.</p>}
-        </section></>}
-    </div>
-  </main>
+  return <CustomerStatus job={job} error={error} read={read} steps={job?stages(job.mode):[]}
+    mode={job && modes[job.mode]}/>
 }

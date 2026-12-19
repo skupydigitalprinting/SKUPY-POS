@@ -1,0 +1,45 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+import { createServer as httpServer } from 'node:http'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+
+test('public tracking shows the current stage, proof of work and payment without exposing internal details', async t => {
+  const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-track-render-test',
+    server:{ middlewareMode:true, hmr:{server:httpServer()}, watch:null } })
+  t.after(() => vite.close())
+  const { stages, modes } = await vite.ssrLoadModule('/src/components/ProductionTrack.jsx')
+  const { default: CustomerStatus } = await vite.ssrLoadModule('/src/components/CustomerStatus.jsx')
+  const render = (job, error = '') => renderToStaticMarkup(React.createElement(CustomerStatus, {
+    job, error, steps:job ? stages(job.mode) : [], mode:modes[job?.mode],
+  }))
+  const item = { at:'2026-12-17T20:15:00Z', note:'Jersey tim' }
+  const jersey = { mode:'jersey', shop:'SKUPY', invoice:'INV-001', total:100000, paid:100000, history:[item],
+    token:'private-token', phone:'08123', designer:'private-designer', deadline:'internal-target' }
+  const html = render(jersey)
+  assert.match(html, /Desain sedang dibuat/)
+  assert.match(html, /aria-valuenow="13"/)
+  assert.match(html, /aria-current="step"/)
+  assert.match(html, /Lihat foto Order/)
+  assert.match(html, /18 Des.*03[.:]15/)
+  assert.match(html, /Lunas/)
+  assert.doesNotMatch(html, /private-token|private-designer|internal-target|wa\.me/)
+
+  const press = { ...jersey, mode:'press', history:[item,item,item], paid:25000 }
+  const partial = render(press)
+  assert.match(partial, /aria-valuenow="60"/)
+  assert.match(partial, /Proses press/)
+  assert.doesNotMatch(partial, /Cutting|Jahit|Finishing/)
+  assert.match(partial, /wa\.me\/628123/)
+  assert.match(partial, /75\.000/)
+  for (const job of [jersey,press]) {
+    const done = render({ ...job, history:stages(job.mode).map(()=>item) })
+    assert.match(done, /Produksi selesai/)
+    assert.match(done, /aria-valuenow="100"/)
+    assert.doesNotMatch(done, /aria-current="step"|Sedang diproses/)
+  }
+  assert.match(render(undefined), /Memuat progres/)
+  assert.match(render(null), /Tautan tidak tersedia/)
+  assert.match(render(jersey,'Koneksi terputus'), /role="alert"/)
+})
