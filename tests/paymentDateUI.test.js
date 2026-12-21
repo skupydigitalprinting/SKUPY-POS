@@ -5,6 +5,7 @@ import { transformSync } from 'esbuild'
 import * as history from '../src/utils/receivableHistory.js'
 import * as helpers from '../src/utils/helpers.js'
 import * as paymentDates from '../src/utils/paymentDates.js'
+import * as invoiceArchive from '../src/lib/invoiceArchive.js'
 
 // Shallow hook runner, following the existing UI tests. No database/client is loaded.
 function mount(file, initialProps = {}) {
@@ -36,6 +37,7 @@ function mount(file, initialProps = {}) {
       if (id.endsWith('/PaymentDateInput')) return load('src/components/PaymentDateInput.jsx')
       if (id.endsWith('/receivableHistory')) return history
       if (id.endsWith('/paymentDates')) return paymentDates
+      if (id.endsWith('/invoiceArchive')) return invoiceArchive
       if (id.endsWith('/helpers')) return helpers
       if (id.endsWith('/dummyData')) return { ORDER_STATUS: ['menunggu'] }
       if (id.endsWith('/whatsapp')) return { TEMPLATES: { chat: () => '' } }
@@ -209,6 +211,22 @@ const dateControl = ui => ui.nodes(n => typeof n.type === 'function' && n.type.n
 const currentUser = { id: 'cashier', role: 'cashier' }
 const debt = { ...invoice, customerId: 'customer-1', totalDebt: 500, paid: 100, createdAt: '2026-01-01T00:00:00Z' }
 const piutangProps = { debts: [debt], customers: [{ id: 'customer-1', name: 'Pelanggan' }], transactions: [], currentUser }
+
+test('a cancelled legacy order with pending payment offers no payment action and the archive is owner-only', () => {
+  const order = { id: 'trx-1', invoiceNo: 'INV-CANCEL', total: 500, paid: 0, remaining: 500,
+    status: 'pending', orderStatus: 'dibatalkan', cashierId: 'cashier', date: new Date().toISOString(), items: [] }
+  const ui = mount('src/pages/Order.jsx', { transactions: [order], currentUser, storeInfo: {} })
+  assert.doesNotMatch(textOf(ui.render()), /INV-CANCEL/)
+  assert.equal(button(ui, 'Bayar'), undefined)
+  const archive = mount('src/components/InvoiceArchive.jsx', { currentUser })
+  assert.equal(archive.render(), null)
+  archive.update({ currentUser: { role: 'owner' }, bookId: 'book' })
+  button(archive, 'Arsip Invoice').props.onClick()
+  archive.render()
+  assert.equal(archive.nodes(node => node.type?.name === 'ArchiveDialog')[0].props.bookId, 'book')
+  ui.unmount()
+  archive.unmount()
+})
 
 test('Order passes selected date as fourth argument, rejects invalid dates, resets on each opening', async () => {
   const calls = []

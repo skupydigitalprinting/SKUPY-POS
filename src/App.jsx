@@ -328,6 +328,7 @@ function AppShell({ verifiedSession = null }) {
       key={store.activeBookId || 'all'} transactions={scopedTransactions} verified={!!verifiedSession} />,
     order: <Order
       transactions={scopedTransactions}
+      activeBookId={store.activeBookId}
       products={store.products}
       customers={scopedCustomers}
       admins={store.admins}

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { inactiveFinancialInvoice } from '../lib/invoiceArchive'
 import {
   Search, Plus, Edit2, Trash2, Users, Phone, Mail, MapPin,
   Receipt, Wallet, Crown, X, AlertTriangle, Loader2,
@@ -114,7 +115,7 @@ export default function Customers({
     } finally { setDeleting(false) }
   }
 
-  const customerTrx = (id) => transactions.filter(t => t.customerId === id)
+  const customerTrx = (id) => transactions.filter(t => t.customerId === id && !inactiveFinancialInvoice(t))
 
   return (
     <div className="flex-1 overflow-y-auto mesh-bg">

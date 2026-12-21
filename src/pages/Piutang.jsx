@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react'
 import PaymentRecoveryPanel from '../components/PaymentRecoveryPanel'
 import PaymentDateInput, { getWIBDate, isValidPaymentDate } from '../components/PaymentDateInput'
 import InvoiceWorkflowDialog from '../components/InvoiceWorkflowDialog'
+import InvoiceArchive from '../components/InvoiceArchive'
 import ReceivablePaymentHistory from '../components/ReceivablePaymentHistory'
 import CustomerReceivableDownload from '../components/CustomerReceivableDownload'
 import { retainUnresolvedPaymentIssues } from '../lib/paymentIssues'
@@ -395,12 +396,15 @@ export default function Piutang({
             </div>
           )}
           </div>
-          <Button variant="secondary" onClick={handleDownloadPDF} disabled={exporting || !debts.length}
-            title="Unduh seluruh piutang dalam Book ini sesuai akses akun" aria-label="Unduh semua piutang PDF"
-            className="shrink-0">
-            {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-            {exporting ? 'Menyiapkan PDF...' : 'Unduh PDF'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <InvoiceArchive bookId={activeBookId} currentUser={currentUser} />
+            <Button variant="secondary" onClick={handleDownloadPDF} disabled={exporting || !debts.length}
+              title="Unduh seluruh piutang dalam Book ini sesuai akses akun" aria-label="Unduh semua piutang PDF"
+              className="shrink-0">
+              {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+              {exporting ? 'Menyiapkan PDF...' : 'Unduh PDF'}
+            </Button>
+          </div>
         </div>
 
         {/* ─── PIC OVERVIEW (Owner/Admin, sebelum pilih PIC) ─── */}

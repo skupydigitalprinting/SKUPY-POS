@@ -1,3 +1,5 @@
+import { isCancelledInvoice } from './invoiceArchive.js'
+
 const unavailable = () => ({ ok: false, error: 'Edit/hapus invoice belum diaktifkan pada server dan sesi login ini. Tidak ada perubahan yang disimpan.' })
 
 // Shared by Order and Dashboard. Never fall back to sequential legacy writes.
@@ -24,10 +26,14 @@ export function createInvoiceWorkflow({ enabled, isCurrent, operations, readInvo
       try {
         const data = await readInvoice(id)
         if (!available()) return unavailable()
-        if (!data || data.id !== id || !Number.isSafeInteger(data.version) || data.version < 0 || data.deletedAt
-          || ['dibatalkan', 'cancelled', 'canceled', 'batal'].includes(String(data.orderStatus || '').trim().toLowerCase())
-          || ['dibatalkan', 'cancelled', 'canceled', 'batal'].includes(String(data.status || '').trim().toLowerCase())) {
-          return { ok: false, error: 'Invoice tidak tersedia atau versi server belum mendukung perubahan invoice.' }
+        if (data?.id === id && isCancelledInvoice(data)) {
+          return { ok: false, retryable: false, error: 'Invoice ini sudah dibatalkan. Owner dapat melihat riwayatnya di Arsip Invoice.' }
+        }
+        if (!data || data.id !== id || data.deletedAt) {
+          return { ok: false, retryable: false, error: 'Invoice ini sudah tidak tersedia. Muat ulang daftar untuk melihat data terbaru.' }
+        }
+        if (!Number.isSafeInteger(data.version) || data.version < 0) {
+          return { ok: false, retryable: false, error: 'Versi invoice tidak tersedia. Hubungi owner untuk memeriksa data.' }
         }
         return { ok: true, data }
       } catch { return { ok: false, error: 'Invoice belum dapat dimuat. Coba lagi setelah koneksi pulih.' } }

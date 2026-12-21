@@ -226,6 +226,8 @@ test('cancelled unrefunded receipts remain while invoice turnover and pending st
   assert.equal(d.uangMasuk.total, 600)
   assert.equal(d.labaRugi.revenue, 0)
   assert.equal(d.buildCard('uangMasuk').rows[0].paid, 600)
+  assert.equal(d.buildCard('uangMasuk').rows[0].editable, false)
+  assert.equal(d.buildCard('pending').rows.length, 0)
   const cf = await invoke(useAccounting).getCashflowDetail(day, day)
   assert.equal(cf.totalMasuk, 600)
   assert.equal(cf.pending.length, 0)

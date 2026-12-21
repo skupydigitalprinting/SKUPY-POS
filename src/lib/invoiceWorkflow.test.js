@@ -80,3 +80,14 @@ test('missing, cancelled or unversioned invoice cannot enter the editor', async 
   }
   assert.equal((await fixture().flow.load('one')).data.items[0].name, 'Snapshot')
 })
+
+test('already cancelled invoice has an explanation, no retry and no second cancellation', async () => {
+  const { flow, events } = fixture({ readInvoice: async id => ({ id, version: 0, orderStatus: 'dibatalkan', status: 'pending' }) })
+  const result = await flow.load('one')
+  assert.equal(result.ok, false)
+  assert.match(result.error, /sudah dibatalkan/)
+  assert.equal(result.retryable, false)
+  assert.deepEqual(events, [])
+  const offline = fixture({ readInvoice: async () => { throw new Error('offline') } })
+  assert.notEqual((await offline.flow.load('one')).retryable, false)
+})

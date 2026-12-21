@@ -19,7 +19,7 @@ export default function InvoiceWorkflowDialog({ invoiceId, mode, workflow, produ
       }
     } catch { setState({ error: 'Catatan permintaan belum dapat dibaca.' }); return }
     workflow.load(invoiceId).then(result => {
-      if (current) setState(result.ok ? { invoice: result.data } : { error: result.error })
+      if (current) setState(result.ok ? { invoice: result.data } : { error: result.error, retryable: result.retryable })
     }).catch(() => { if (current) setState({ error: 'Invoice belum dapat dimuat.' }) })
     return () => { current = false }
   }, [workflow, invoiceId, revision])
@@ -57,7 +57,9 @@ export default function InvoiceWorkflowDialog({ invoiceId, mode, workflow, produ
   if (!state.invoice) return <Modal open title={mode === 'edit' ? 'Edit Invoice' : 'Hapus Invoice'} onClose={onClose}>
     {state.loading ? <p role="status">Memuat invoice terbaru...</p> : <>
       <p role="alert">{state.error}</p>
-      <Button variant="secondary" onClick={() => setRevision(value => value + 1)}>Coba Lagi</Button>
+      {state.retryable === false
+        ? <Button variant="secondary" className="mt-3" onClick={onClose}>Tutup</Button>
+        : <Button variant="secondary" className="mt-3" onClick={() => setRevision(value => value + 1)}>Coba Lagi</Button>}
     </>}
   </Modal>
   const invoice = state.invoice

@@ -17,6 +17,8 @@ import { invoiceShareLabel } from '../utils/invoiceShare'
 import { Badge, Button, Input, ProductImage, EmptyState, CustomerPicker } from '../components/ui'
 import Modal from '../components/Modal'
 import InvoiceWorkflowDialog from '../components/InvoiceWorkflowDialog'
+import InvoiceArchive from '../components/InvoiceArchive'
+import { inactiveFinancialInvoice } from '../lib/invoiceArchive'
 const Invoice = React.lazy(() => import('../components/Invoice'))
 import { ORDER_STATUS } from '../data/dummyData'
 import { secureAuthEnabled } from '../lib/supabase'
@@ -90,13 +92,6 @@ function dateBounds(id, customFrom, customTo) {
   }
   return [null, null] // all
 }
-// Order batal/cancelled tidak dihitung pada total. (Deleted sudah disaring store.)
-function isCancelledOrder(t) {
-  const ws = t?.orderStatus
-  const st = t?.status
-  return ws === 'dibatalkan' || st === 'batal' || st === 'cancelled' || t?.cancelled === true || !!t?.deletedAt
-}
-
 // ═══════════════════════════════════════════════════════════════════
 // ORDER_TABLE_COLUMNS — sumber kebenaran tunggal untuk lebar kolom
 // tabel di halaman Order. Header DAN row MUST pakai constant ini agar
@@ -108,11 +103,12 @@ function isCancelledOrder(t) {
 const ORDER_TABLE_COLUMNS = 'minmax(0,1.5fr) minmax(0,1.6fr) minmax(0,1.2fr) minmax(0,1fr) 88px minmax(0,1.1fr) 80px'
 
 export default function Order({
-  transactions, storeInfo, busy, products = [], customers = [], admins = [], currentUser,
+  transactions: allTransactions, activeBookId, storeInfo, busy, products = [], customers = [], admins = [], currentUser,
   updateTransactionStatus, updateTransactionPayment, deleteTransaction, invoiceWorkflow, invoiceRevision, pendingInvoiceChanges = [],
   paymentWorkflow, pendingPayments = [],
   updateOrderStatus, reassignOrderCustomer, getOrderCustomerChanges,
 }) {
+  const transactions = useMemo(() => (allTransactions || []).filter(t => !inactiveFinancialInvoice(t)), [allTransactions])
   // ─── PIC (admin pembuat) + filter tanggal ───
   const canSeeAllPic = currentUser?.role === 'owner' || currentUser?.role === 'admin' || (secureAuthEnabled && currentUser?.role === 'staff')
   const myId = currentUser?.id
@@ -403,10 +399,8 @@ export default function Order({
     baseFiltered.forEach((t) => {
       const id = t.cashierId || 'unknown'
       if (!map.has(id)) map.set(id, { id, name: picName(id, t), count: 0, total: 0, paid: 0, remaining: 0 })
-      if (!isCancelledOrder(t)) {
-        const g = map.get(id)
-        g.count++; g.total += toMoney(t.total); g.paid += toMoney(t.paid); g.remaining += toMoney(t.remaining)
-      }
+      const g = map.get(id)
+      g.count++; g.total += toMoney(t.total); g.paid += toMoney(t.paid); g.remaining += toMoney(t.remaining)
     })
     return [...map.values()].sort((a, b) => b.total - a.total)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -426,10 +420,9 @@ export default function Order({
   //   Total Nilai  = Σ total invoice valid
   //   Sudah Lunas  = Σ pembayaran yang benar-benar diterima (paid)
   //   Sisa Tagihan = Σ sisa invoice
-  const countable = useMemo(() => filtered.filter((t) => !isCancelledOrder(t)), [filtered])
-  const totalFiltered = countable.reduce((s, t) => s + toMoney(t.total), 0)
-  const totalLunas = countable.reduce((s, t) => s + toMoney(t.paid), 0)
-  const totalRemaining = countable.reduce((s, t) => s + toMoney(t.remaining), 0)
+  const totalFiltered = filtered.reduce((s, t) => s + toMoney(t.total), 0)
+  const totalLunas = filtered.reduce((s, t) => s + toMoney(t.paid), 0)
+  const totalRemaining = filtered.reduce((s, t) => s + toMoney(t.remaining), 0)
 
   const openPay = (t) => {
     if (paymentPending.current) return
@@ -520,25 +513,28 @@ export default function Order({
             </div>
             <h2 className="text-xl sm:text-2xl font-bold mt-0.5"
               style={{ fontFamily: 'Syne', color: 'var(--text-primary)' }}>
-              {countable.length} transaksi {filterPic === 'all' ? '' : `· ${(allPics.find(p => p.id === filterPic)?.name) || 'PIC'}`}
+              {filtered.length} transaksi {filterPic === 'all' ? '' : `· ${(allPics.find(p => p.id === filterPic)?.name) || 'PIC'}`}
             </h2>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
               {(DATE_RANGES.find(r => r.id === dateRange)?.label) || 'Periode'}{dateRange === 'custom' && customFrom ? ` ${customFrom} → ${customTo || '...'}` : ''}
             </p>
           </div>
-          <button
-            onClick={openExport}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold btn-press flex-shrink-0"
-            style={{
-              background: 'linear-gradient(135deg, #10d98a 0%, #059669 100%)',
-              color: '#fff',
-              boxShadow: '0 4px 16px rgba(16,217,138,0.35)',
-              fontFamily: 'Syne',
-            }}
-          >
-            <FileSpreadsheet size={15} />
-            Export Excel
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <InvoiceArchive bookId={activeBookId} currentUser={currentUser} />
+            <button
+              onClick={openExport}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold btn-press flex-shrink-0"
+              style={{
+                background: 'linear-gradient(135deg, #10d98a 0%, #059669 100%)',
+                color: '#fff',
+                boxShadow: '0 4px 16px rgba(16,217,138,0.35)',
+                fontFamily: 'Syne',
+              }}
+            >
+              <FileSpreadsheet size={15} />
+              Export Excel
+            </button>
+          </div>
         </div>
 
         {/* Summary Cards */}
@@ -690,7 +686,7 @@ export default function Order({
             style={{ color: 'var(--text-muted)', fontFamily: 'Syne', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             Workflow:
           </span>
-          {['all', ...ORDER_WORKFLOW].map((w) => {
+          {['all', ...ORDER_WORKFLOW.filter(w => w !== 'dibatalkan')].map((w) => {
             const active = filterWorkflow === w
             const wf = w === 'all' ? null : getWorkflow(w)
             const color = w === 'all' ? '#a78bfa' : wf.color

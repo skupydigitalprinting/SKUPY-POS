@@ -6,6 +6,7 @@ import { ADMIN_PROFILE_COLUMNS, adminProfileFromDB as adminFromDB } from '../uti
 import { PRODUCT_PUBLIC_COLUMNS, attachProductCosts, saveSecureProduct } from '../lib/productAccess'
 import { createInvoiceChangeClient } from '../lib/invoiceChangeClient'
 import { createInvoiceWorkflow } from '../lib/invoiceWorkflow'
+import { inactiveFinancialInvoice, visibleReceivables } from '../lib/invoiceArchive'
 import { createPaymentClient } from '../lib/paymentClient'
 import { createPaymentDateClient } from '../lib/paymentDateClient'
 import { paymentDay, validPaymentDay } from '../utils/paymentDates'
@@ -72,10 +73,6 @@ function paymentBalance(total, paid, delta) {
   }
   return { paid: p + delta, remaining: t - p - delta }
 }
-
-const inactiveFinancialInvoice = row => !!(row.deleted_at || row.deletedAt)
-  || (row.order_status || row.orderStatus) === 'dibatalkan'
-  || ['batal', 'cancelled'].includes(row.status) || row.cancelled === true
 
 function safeUser(u) {
   if (!u) return null
@@ -305,6 +302,7 @@ export function useStore(verifiedSession = null) {
   const [admins, setAdmins] = useState([])
   const [customers, setCustomers] = useState([])
   const [debts, setDebts] = useState([])
+  const listedDebts = useMemo(() => visibleReceivables(debts, transactions), [debts, transactions])
   const [debtPayments, setDebtPayments] = useState([])
   // Pemasukkan Credibook (pendapatan usaha non-kasir) — book-scoped, masuk Omset.
   const [credibookIncome, setCredibookIncome] = useState([])
@@ -2238,7 +2236,7 @@ export function useStore(verifiedSession = null) {
       ok: false, code: 'INVOICE_WORKFLOW_REQUIRED',
       error: 'Gunakan Hapus Invoice agar invoice dan piutang diperbarui bersama.',
     }
-    const debt = debts.find(d => d.id === id)
+    const debt = listedDebts.find(d => d.id === id)
     return containPayment([`debt:${id}`, debt?.invoiceNo && `invoice:${debt.invoiceNo}`,
       debt?.customerId && `customer:${debt.customerId}`], async ({ guard, write }) => {
       const fresh = paymentRead(await applyBook(supabase.from('debts').select('*').eq('id', id)).maybeSingle())
@@ -2261,7 +2259,7 @@ export function useStore(verifiedSession = null) {
       await Promise.all([refreshDebts(), refreshDebtPayments(), refreshCustomers()])
       return { ok: true }
     })
-  }), [debts, activeBookId, wrap, containPayment, destructivePaymentCheck, recalculateCustomerSummary, refreshDebts, refreshDebtPayments, refreshCustomers])
+  }), [listedDebts, activeBookId, wrap, containPayment, destructivePaymentCheck, recalculateCustomerSummary, refreshDebts, refreshDebtPayments, refreshCustomers])
 
   const getReceivablePayments = useCallback(debtIds => readReceivablePayments(supabase, debtIds), [])
 
@@ -2392,14 +2390,13 @@ export function useStore(verifiedSession = null) {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
     const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1)
 
-    const todayTrx = transactions.filter(t => new Date(t.date).toDateString() === today)
-    const monthTrx = transactions.filter(t => new Date(t.date) >= monthStart && new Date(t.date) < nextMonth)
-
     // OMZET = total NILAI seluruh invoice valid (Cash/Transfer/QRIS/Hutang/DP/
     // Cicilan), TANPA melihat sudah dibayar atau belum. Hanya transaksi batal
     // ('dibatalkan') yang dikecualikan; nota terhapus sudah lenyap dari data.
     // (BUKAN SUM(paid) dan BUKAN hanya status 'lunas'.)
-    const notCanceled = (t) => !inactiveFinancialInvoice(t)
+    const orders = transactions.filter(t => !inactiveFinancialInvoice(t))
+    const todayTrx = orders.filter(t => new Date(t.date).toDateString() === today)
+    const monthTrx = orders.filter(t => new Date(t.date) >= monthStart && new Date(t.date) < nextMonth)
     // Pemasukkan Credibook → HANYA jenis 'omzet' yang menambah Omset (book-scoped).
     // (refund/capital/other = kas masuk saja, dihitung di Accounting, bukan Omset.)
     const cbAmt = (x) => Math.round(+x.amount || 0)
@@ -2410,16 +2407,16 @@ export function useStore(verifiedSession = null) {
     const cbTotalSum = cbOmzet.reduce((s, x) => s + cbAmt(x), 0)
     const cbTodaySum = cbToday.reduce((s, x) => s + cbAmt(x), 0)
     const cbMonthSum = cbMonth.reduce((s, x) => s + cbAmt(x), 0)
-    const totalOmzet = transactions.filter(notCanceled).reduce((s, t) => s + (+t.total || 0), 0) + cbTotalSum
-    const todayOmzet = todayTrx.filter(notCanceled).reduce((s, t) => s + (+t.total || 0), 0) + cbTodaySum
-    const monthOmzet = monthTrx.filter(notCanceled).reduce((s, t) => s + (+t.total || 0), 0) + cbMonthSum
-    const pendingCount = transactions.filter(t => t.status === 'pending').length
-    const procesCount = transactions.filter(t => t.status === 'proses').length
+    const totalOmzet = orders.reduce((s, t) => s + (+t.total || 0), 0) + cbTotalSum
+    const todayOmzet = todayTrx.reduce((s, t) => s + (+t.total || 0), 0) + cbTodaySum
+    const monthOmzet = monthTrx.reduce((s, t) => s + (+t.total || 0), 0) + cbMonthSum
+    const pendingCount = orders.filter(t => t.status === 'pending').length
+    const procesCount = orders.filter(t => t.status === 'proses').length
     const todayOrders = todayTrx.length
     const monthOrders = monthTrx.length
 
     const productSales = {}
-    transactions.filter(notCanceled).forEach(t => t.items.forEach(i => {
+    orders.forEach(t => t.items.forEach(i => {
       productSales[i.productId] = (productSales[i.productId] || 0) + i.qty
     }))
     const topProducts = products
@@ -2429,7 +2426,7 @@ export function useStore(verifiedSession = null) {
     const chartData = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(); d.setDate(d.getDate() - (6 - i))
       const ds = d.toDateString()
-      const dayTrx = transactions.filter(t => notCanceled(t) && new Date(t.date).toDateString() === ds)
+      const dayTrx = orders.filter(t => new Date(t.date).toDateString() === ds)
       const dayCb = credibookIncome.filter(x => (x.income_type || 'omzet') === 'omzet' && new Date(x.transaction_date).toDateString() === ds)
       return {
         day: d.toLocaleDateString('id-ID', { weekday: 'short' }),
@@ -2441,7 +2438,7 @@ export function useStore(verifiedSession = null) {
     })
 
     const categoryRevenue = {}
-    transactions.filter(notCanceled).forEach(t => t.items.forEach(item => {
+    orders.forEach(t => t.items.forEach(item => {
       const p = products.find(x => x.id === item.productId)
       if (!p) return
       categoryRevenue[p.category] = (categoryRevenue[p.category] || 0) + (item.qty * item.price)
@@ -2449,9 +2446,9 @@ export function useStore(verifiedSession = null) {
     const categoryData = Object.entries(categoryRevenue).map(([name, value]) => ({ name, value }))
 
     // Customer + debt stats
-    const activeDebts = debts.filter(d => d.status === 'aktif')
+    const activeDebts = listedDebts.filter(d => d.status === 'aktif')
     const totalActiveDebt = activeDebts.reduce((s, d) => s + d.remaining, 0)
-    const totalPaidDebt = debts.filter(d => d.status === 'lunas').reduce((s, d) => s + d.totalDebt, 0)
+    const totalPaidDebt = listedDebts.filter(d => d.status === 'lunas').reduce((s, d) => s + d.totalDebt, 0)
     const topDebtors = (() => {
       const map = new Map()
       activeDebts.forEach(d => {
@@ -2468,7 +2465,7 @@ export function useStore(verifiedSession = null) {
     // Top customer (most active)
     const topCustomers = (() => {
       const map = new Map()
-      transactions.forEach(t => {
+      orders.forEach(t => {
         if (!t.customerId) return
         const c = customers.find(x => x.id === t.customerId)
         if (!c) return
@@ -2486,16 +2483,16 @@ export function useStore(verifiedSession = null) {
       pendingCount, procesCount,
       customers: customers.length, totalCustomers: customers.length,
       topProducts, chartData, todayTrx, monthTrx, categoryData,
-      totalTransactions: transactions.length,
+      totalTransactions: orders.length,
       totalActiveDebt, totalPaidDebt, activeDebtsCount: activeDebts.length,
       topDebtors, topCustomers,
     }
-  }, [transactions, products, customers, debts, credibookIncome])
+  }, [transactions, products, customers, listedDebts, credibookIncome])
 
   return {
     loading, busy, error,
     products, transactions, storeInfo, stats,
-    admins, currentUser, customers, debts, debtPayments,
+    admins, currentUser, customers, debts: listedDebts, debtPayments,
     books, activeBookId, defaultBookId, setActiveBook, addBook, updateBook,
     adminBankAccounts, refreshBankAccounts, bankAccountForAdmin, addBankAccount, updateBankAccount, deleteBankAccount,
     storeLocations, storeContacts, storeBankAccounts, adminInvoiceProfiles, refreshMasterData, invoiceProfileForAdmin,

@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react'
+import { inactiveFinancialInvoice } from '../lib/invoiceArchive'
 import { getDataClient } from '../lib/supabase'
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -371,7 +372,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
 
   const labaRugi = useMemo(() => {
     // Omset = total seluruh invoice/transaksi VALID (non-dibatalkan) dalam rentang.
-    let list = (transactions || []).filter(t => (t.orderStatus || '') !== 'dibatalkan')
+    let list = (transactions || []).filter(t => !inactiveFinancialInvoice(t))
     list = list.filter(t => inReportPeriod(t.date, labaFrom, labaTo))
     let revenueClient = 0, modal = 0, soldRevenue = 0
     list.forEach(t => {
@@ -412,7 +413,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
 
   // Apply filter to a copy of transactions (kecualikan transaksi batal).
   const filteredTrx = useMemo(() => {
-    let list = (transactions || []).filter(t => (t.orderStatus || '') !== 'dibatalkan')
+    let list = (transactions || []).filter(t => !inactiveFinancialInvoice(t))
     if (adminFilter !== 'all') {
       list = list.filter(t => t.cashierId === adminFilter)
     }
@@ -442,7 +443,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
 
     return admins.map(admin => {
       // Hanya transaksi valid (bukan 'dibatalkan'); nota terhapus sudah lenyap dari data.
-      const own = (transactions || []).filter(t => t.cashierId === admin.id && (t.orderStatus || '') !== 'dibatalkan')
+      const own = (transactions || []).filter(t => t.cashierId === admin.id && !inactiveFinancialInvoice(t))
       const totalOmzet = own.reduce((s, t) => s + (+t.total || 0), 0)
       const omzetToday = own
         .filter(t => inReportPeriod(t.date, todayDate, todayDate))
@@ -487,7 +488,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     if (catMode === 'produk') {
       ;(products || []).filter(p => !p.deleted_at).forEach(p => add(p.category, 1))
     } else {
-      ;(transactions || []).filter(t => (t.orderStatus || '') !== 'dibatalkan' && (t.status || '') !== 'dibatalkan')
+      ;(transactions || []).filter(t => !inactiveFinancialInvoice(t))
         .forEach(t => (t.items || []).forEach(i => add(prodCatById[i.productId], Number(i.qty) || 0)))
     }
     return Object.entries(agg).map(([name, value]) => ({ name, value })).filter(d => d.value > 0).sort((a, b) => b.value - a.value)
@@ -504,7 +505,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     cashierId: t.cashierId,
     paymentMethod: t.paymentMethod, total: toMoney(t.total), discount: toMoney(t.discount),
     paid: toMoney(t.paid), remaining: toMoney(t.remaining), status: t.status, dueDate: t.dueDate,
-    editable: true,
+    editable: !inactiveFinancialInvoice(t),
   })
   // Baris pembayaran cicilan (debt_payments) → kind 'payment'
   const custByInvoice = new Map((transactions || []).map(t => [t.invoiceNo, t.customer]))
@@ -517,7 +518,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     total: toMoney(p.amount), paid: toMoney(p.amount), amount: toMoney(p.amount), remaining: 0,
     notes: p.notes || '', status: 'lunas', editable: true,
   })
-  const validTx = (transactions || []).filter(t => (t.orderStatus || '') !== 'dibatalkan')
+  const validTx = (transactions || []).filter(t => !inactiveFinancialInvoice(t))
   const today = new Date().toDateString()
   const monthDate = _ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const todayDate = _ymd(new Date())
@@ -584,7 +585,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
       }
       case 'penjualan': case 'laba': case 'modal': {
         // Omset = semua transaksi valid (non-dibatalkan), selaras labaRugi.revenue
-        let base = validTx.filter(t => (t.orderStatus || '') !== 'dibatalkan')
+        let base = validTx
         if (labaFrom) { const f = new Date(labaFrom + 'T00:00:00').getTime(); base = base.filter(t => new Date(t.date).getTime() >= f) }
         if (labaTo) { const tt = new Date(labaTo + 'T23:59:59').getTime(); base = base.filter(t => new Date(t.date).getTime() <= tt) }
         const rows = base.map(txRow)
@@ -678,12 +679,12 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
   )
   // Omset PERIODE (ikut labaFrom/labaTo) vs Omset SEMUA WAKTU.
   const omsetRows = (transactions || []).filter(t => {
-    if ((t.orderStatus || '') === 'dibatalkan') return false
+    if (inactiveFinancialInvoice(t)) return false
     if (labaFrom && new Date(t.date).getTime() < new Date(labaFrom + 'T00:00:00').getTime()) return false
     if (labaTo && new Date(t.date).getTime() > new Date(labaTo + 'T23:59:59').getTime()) return false
     return true
   })
-  const omsetRowsAll = (transactions || []).filter(t => (t.orderStatus || '') !== 'dibatalkan')
+  const omsetRowsAll = validTx
   const omsetTableJsx = renderOmsetTable(omsetRows)
   // Laba Bersih SEMUA WAKTU (modal Rincian Laba Bersih).
   const labaAllOmset = allTime ? allTime.omset : omsetRowsAll.reduce((s, t) => s + toMoney(t.total), 0)
