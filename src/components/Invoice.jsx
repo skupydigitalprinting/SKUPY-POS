@@ -490,7 +490,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                   fontFamily: 'Syne, sans-serif', fontWeight: 800, fontSize: 36,
                   color: '#0a0a0f', letterSpacing: '-0.03em', lineHeight: 1,
                 }}>
-                  FAKTUR
+                  INVOICE
                 </div>
                 <div style={{
                   fontSize: 13, fontWeight: 700, color: '#8b5cf6',

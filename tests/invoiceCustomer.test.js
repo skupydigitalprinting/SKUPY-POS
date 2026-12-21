@@ -23,11 +23,13 @@ test('invoice previews and background WhatsApp images opt out of translation', a
         const storeInfo = { name: 'SKUPY', tagline: 'CUSTOMIZE YOUR PRODUCT HERE' }
         const html = renderToStaticMarkup(React.createElement(Invoice, { transaction, storeInfo, background }))
         const text = html.replace(/<[^>]+>/g, ' ')
-        for (const expected of ['FAKTUR', 'Ditagihkan Kepada', 'lucklig', 'Belum lunas',
+        assert.equal(text.match(/\bINVOICE\b/g)?.length, 1)
+        for (const expected of ['Ditagihkan Kepada', 'lucklig', 'Belum lunas',
           'Full Print &amp; Press', 'Jumlah', 'Buah', label, 'Diterbitkan oleh SKUPY']) {
           assert.ok(text.includes(expected), expected)
         }
-        assert.doesNotMatch(text, /\b(Invoice|Qty|Pending|Cash|Powered by|Customize|Preview|PCS)\b|Bank Transfer/i)
+        assert.doesNotMatch(text, /\bFAKTUR\b/)
+        assert.doesNotMatch(text.replace('INVOICE', ''), /\b(Invoice|Qty|Pending|Cash|Powered by|Customize|Preview|PCS)\b|Bank Transfer/i)
       }
       for (const customer of ['Mawar', 'Rose', 'UMUM', '']) {
         const transaction = { ...order, customer }
