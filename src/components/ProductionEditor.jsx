@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, MessageCircle, Send, CircleCheck, CheckCheck, Clock3 } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
-import { progressUrl } from '../utils/invoiceShare'
+import { progressUrl, progressWhatsAppUrl } from '../utils/invoiceShare'
 import { stages, Progress, Timeline } from './ProductionTrack'
 import { ModePicker, ModeCorrection } from './ProductionMode'
 import { OrderDeadline } from './ProductionDeadline'
@@ -65,7 +65,6 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
     return ()=>{active=false}
   },[order.id,index,current?.available,current?.token])
   const url = job.token ? progressUrl(job.token) : ''
-  const phone = (order.customerPhone || '').replace(/\D/g,'').replace(/^0/,'62')
   async function readTeamPhoto(picture) {
     const {data,error}=await getDataClient().rpc('production_private_photo',{
       oid:order.id,idx:typeof picture==='number'?picture:null,photo_id:typeof picture==='string'?picture:null,
@@ -203,7 +202,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
           <div className="flex flex-wrap gap-2">
             <button onClick={async()=>{try { await navigator.clipboard.writeText(url); setMessage('Tautan disalin.') }
               catch { setMessage('Pilih dan salin tautan secara manual.') }}}><Copy size={16}/>Salin</button>
-            <a target="_blank" rel="noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent('Pantau progres '+order.invoiceNo+' di '+url)}><MessageCircle size={16}/>WhatsApp</a>
+            <a target="_blank" rel="noreferrer" href={progressWhatsAppUrl(order, url)}><MessageCircle size={16}/>WhatsApp</a>
           </div></section>}
       </div>
       {worker ? <section className="pt-panel"><h3>Detail pekerjaan</h3>{order.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}</section> : job.mode && <Timeline readTeamPhoto={readTeamPhoto} job={job} updates={updates}/>}

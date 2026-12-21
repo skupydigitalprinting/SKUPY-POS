@@ -21,6 +21,23 @@ export async function invoiceLink(client, t, origin) {
   return data === null ? null : progressUrl(data, origin)
 }
 
+export function progressWhatsAppUrl(order, link) {
+  if (!link) return null
+  const name = invoiceCustomerName(order, 'Kak').trim()
+  const greeting = /^(kak|pak|bu|bapak|ibu)\b/i.test(name) ? name : `Kak ${name}`
+  const shop = order.storeNameSnapshot?.trim() || 'SKUPY'
+  const message = [
+    `Halo ${greeting} 👋`,
+    `Kabar baik! 🎉 Pesanan Anda di *${shop}* kini bisa dipantau secara langsung.`,
+    `🧾 Invoice *${order.invoiceNo}*`,
+    '📦 *Pantau progres dan foto produksi melalui link berikut*',
+    link,
+    'Link ini akan diperbarui setiap kali tim kami memperbarui progres produksi.',
+    `Terima kasih atas kepercayaannya kepada ${shop} 🙏`,
+  ].join('\n\n')
+  return buildWaLink(order.customerPhone, message)
+}
+
 export function invoiceMessage(t, link, shop = 'SKUPY') {
   const name = invoiceCustomerName(t, 'Kak')
   return [

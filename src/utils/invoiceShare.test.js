@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { invoiceLink, invoiceMessage, prepareInvoiceShare, progressUrl } from './invoiceShare.js'
+import { invoiceLink, invoiceMessage, prepareInvoiceShare, progressUrl, progressWhatsAppUrl } from './invoiceShare.js'
 import { buildWaLink } from './whatsapp.js'
 
 const tx={id:crypto.randomUUID(),invoiceNo:'SKP-001',customer:'Ani & Co',customerId:null,customerPhone:'081234567890',
@@ -9,6 +9,37 @@ const token=crypto.randomUUID()
 const origin='https://pos.skupy.id'
 const png=new Blob(['invoice'],{type:'image/png'})
 const link=progressUrl(token,origin)
+
+test('standalone progress sharing opens a personalized WhatsApp draft without invoice payment data', () => {
+  const draft = new URL(progressWhatsAppUrl(tx, link))
+  assert.equal(draft.origin, 'https://wa.me')
+  assert.equal(draft.pathname, '/6281234567890')
+  assert.equal(draft.searchParams.get('text'), `Halo Kak Ani & Co 👋
+
+Kabar baik! 🎉 Pesanan Anda di *SKUPY* kini bisa dipantau secara langsung.
+
+🧾 Invoice *SKP-001*
+
+📦 *Pantau progres dan foto produksi melalui link berikut*
+
+${link}
+
+Link ini akan diperbarui setiap kali tim kami memperbarui progres produksi.
+
+Terima kasih atas kepercayaannya kepada SKUPY 🙏`)
+})
+
+test('progress draft handles walk-ins, existing greetings, and the invoice store', () => {
+  const draft = new URL(progressWhatsAppUrl({ ...tx, customer: 'Umum', customerPhone: '' }, link))
+  assert.equal(draft.pathname, '/')
+  assert.match(draft.searchParams.get('text'), /^Halo Kak 👋/)
+  const other = new URL(progressWhatsAppUrl({ ...tx, customer: 'Kak Dini', storeNameSnapshot: 'THEWA' }, link))
+  const text = other.searchParams.get('text')
+  assert.match(text, /^Halo Kak Dini 👋/)
+  assert.match(text, /di \*THEWA\*/)
+  assert.match(text, /kepada THEWA 🙏$/)
+  assert.equal(progressWhatsAppUrl(tx, null), null)
+})
 
 class ClipboardEntry {
   constructor(types) { this.types = types }
