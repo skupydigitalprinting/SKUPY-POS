@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
-import { modes, stages } from '../components/ProductionTrack'
+import { modes, stages, productionStatus as status } from '../utils/productionStages'
 
 import { DeadlineBadge, useClock } from '../components/ProductionDeadline'
 import { deadlineStatus, deadlineTime } from '../lib/productionDeadline'
@@ -50,7 +50,6 @@ export default function Production({transactions,verified,owner,manager,bookId})
     return ()=>{ active=false; clearTimeout(timer) }
   },[ids,verified,selected,refresh])
   const order = orders.find(t=>t.id===selected)
-  const status = job=>job?.mode ? stages(job.mode)[job.history.length] || 'Tuntas' : 'Belum mulai'
   const needsDesigner = t=>status(jobs[t.id])==='Desain' && !designers[t.id]
   const unassigned = state==='ready' ? orders.filter(needsDesigner).length : 0
   const priority = t=>deadlineStatus(deadlines[t.id],now,status(jobs[t.id])==='Tuntas')

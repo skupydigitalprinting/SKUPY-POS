@@ -4,6 +4,18 @@ import { createServer as httpServer } from 'node:http'
 import { createServer } from 'vite'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { productionStatus, stages } from '../src/utils/productionStages.js'
+
+test('choosing a route does not remove an order from the Belum mulai filter before the first photo', () => {
+  assert.equal(productionStatus(null), 'Belum mulai')
+  assert.equal(productionStatus({mode:null, history:[]}), 'Belum mulai')
+  for (const mode of ['press','jersey']) {
+    assert.equal(productionStatus({mode,history:[]}), 'Belum mulai')
+    assert.equal(productionStatus({mode,history:[{}]}), 'Desain')
+    assert.equal(productionStatus({mode,history:Array(4)}), mode==='press' ? 'Selesai' : 'Cutting')
+    assert.equal(productionStatus({mode,history:Array(stages(mode).length)}), 'Tuntas')
+  }
+})
 
 test('production mode is explicit and only management can correct compatible orders', async t => {
   const vite = await createServer({ configFile:false, envFile:false, cacheDir:'/private/tmp/skupy-mode-ui-test',
