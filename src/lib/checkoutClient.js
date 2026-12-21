@@ -1,13 +1,14 @@
 import { calculateInvoiceChange } from '../utils/invoiceChanges.js'
 
 import { deadlineTime } from './productionDeadline.js'
+import { modes } from '../utils/productionStages.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const rollback = new Set(['22023', '22P02', '23502', '23503', '23505', '23514', '42501', '40001', '25000'])
 const uncertain = operationId => ({ ok: false, needsReconciliation: true, operationId,
   error: 'Hasil checkout belum pasti. Periksa status sebelum membuat invoice lagi.' })
 
-export function normalizeCheckoutRequest(value) {
+export function normalizeCheckoutRequest(value, { legacyReceipt = false } = {}) {
   if (!value || !uuid.test(value.bookId) || (value.customerId !== null && !uuid.test(value.customerId))
     || typeof value.customerName !== 'string' || !value.customerName.trim() || value.customerName.length > 256
     || typeof value.notes !== 'string' || value.notes.length > 4000 || !['cash', 'transfer', 'qris', 'hutang'].includes(value.method)
@@ -17,6 +18,9 @@ export function normalizeCheckoutRequest(value) {
   }
   if (value.designerId != null && (typeof value.designerId !== 'string' || !uuid.test(value.designerId))) {
     throw new Error('Pilih ulang PIC Desain.')
+  }
+  if (!(legacyReceipt && !('productionMode' in value)) && !Object.keys(modes).includes(value.productionMode)) {
+    throw new Error('Pilih mode produksi sebelum checkout.')
   }
   if (value.productionDeadline != null && !Number.isFinite(deadlineTime(value.productionDeadline))) {
     throw new Error('Periksa tanggal dan jam deadline produksi.')
@@ -30,6 +34,7 @@ export function normalizeCheckoutRequest(value) {
   })
   return { bookId: value.bookId, customerId: value.customerId, customerName: value.customerName.trim(), items,
     discount: value.discount, paid: value.paid, method: value.method, dueDate: value.dueDate, notes: value.notes,
+    ...(value.productionMode ? { productionMode: value.productionMode } : {}),
     ...(value.productionDeadline ? { productionDeadline: value.productionDeadline } : {}),
     ...(value.designerId ? { designerId: value.designerId } : {}) }
 }
@@ -38,8 +43,9 @@ export function createCheckoutClient({ client, scope, actorId, isCurrent, storag
   draftStorage = globalThis.sessionStorage, locks = globalThis.navigator?.locks, crypto = globalThis.crypto }) {
   const key = `skupy:checkout-operation:v1:${encodeURIComponent(scope)}:${encodeURIComponent(actorId)}`
   const current = () => { if (!scope || !actorId || !isCurrent?.()) throw new Error('Sesi berubah. Periksa checkout dengan akun semula.') }
+  // Hash the canonical request. Previously committed receipts may predate mode selection.
   const hash = async request => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
-    new TextEncoder().encode(JSON.stringify(normalizeCheckoutRequest(request))))), byte => byte.toString(16).padStart(2, '0')).join('')
+    new TextEncoder().encode(JSON.stringify(request)))), byte => byte.toString(16).padStart(2, '0')).join('')
   const read = () => {
     const value = JSON.parse(storage.getItem(key) || 'null')
     if (value && (value.actorId !== actorId || !uuid.test(value.operationId) || !uuid.test(value.bookId)
@@ -55,15 +61,15 @@ export function createCheckoutClient({ client, scope, actorId, isCurrent, storag
     }
     const result = envelope?.result
     if (envelope?.state !== 'complete' || envelope.operationId !== intent.operationId || !uuid.test(result?.id)
-      || typeof result?.invoice_no !== 'string' || !result.invoice_no || result.version !== 0
-      || await hash(envelope.request) !== intent.fingerprint) return uncertain(intent.operationId)
-    const request = normalizeCheckoutRequest(envelope.request)
+      || typeof result?.invoice_no !== 'string' || !result.invoice_no || result.version !== 0) return uncertain(intent.operationId)
+    const request = normalizeCheckoutRequest(envelope.request, { legacyReceipt: true })
+    if (await hash(request) !== intent.fingerprint) return uncertain(intent.operationId)
     const quote = calculateInvoiceChange({ ...request, tax: 0 })
     if (result.book_id !== request.bookId || result.customer_id !== request.customerId
       || result.payment_method !== request.method || result.dp !== request.paid
       || result.status !== (quote.remaining === 0 ? 'lunas' : 'pending')
       || !['subtotal', 'discount', 'tax', 'total', 'paid', 'remaining'].every(k => result[k] === quote[k])
-      || JSON.stringify(normalizeCheckoutRequest({ ...request, items: result.items }).items) !== JSON.stringify(request.items)) {
+      || JSON.stringify(normalizeCheckoutRequest({ ...request, items: result.items }, { legacyReceipt: true }).items) !== JSON.stringify(request.items)) {
       return uncertain(intent.operationId)
     }
     current(); clear()
@@ -137,6 +143,7 @@ export function createCheckoutClient({ client, scope, actorId, isCurrent, storag
       if (!result.unknown) return result
       const draft = JSON.parse(draftStorage.getItem(key) || 'null')
       if (draft?.operationId !== intent.operationId) return { ...result, error: 'Draft asli tidak tersedia. Batalkan checkout tertunda sebelum membuat nota baru.' }
+      if (!draft.request?.productionMode) return { ...result, error: 'Draft lama belum memiliki mode produksi. Batalkan checkout tertunda lalu pilih mode di keranjang.' }
       return dispatch(normalizeCheckoutRequest(draft.request), intent, track, true)
     }),
   }

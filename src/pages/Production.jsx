@@ -68,7 +68,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
     .sort((a,b)=>until(a)-until(b))
   return <main className="pt-root flex-1 overflow-y-auto p-4 md:p-6">
     {!verified ? <p>Progres produksi memerlukan login Supabase terverifikasi.</p> :
-      order ? <Editor key={order.id} order={order} current={jobs[order.id]} designer={designers[order.id]}
+      order ? <Editor key={order.id} order={order} current={jobs[order.id]} designer={designers[order.id]} manager={manager}
         deadline={deadlines[order.id]} onDeadline={value=>setDeadlines(prev=>({...prev,[order.id]:value}))}
         onAssigned={person=>setDesigners(prev=>({...prev,[order.id]:person}))}
         saved={job=>setJobs({...jobs,[order.id]:job})} back={()=>select(null)}/> :

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, MessageCircle, Send, CircleCheck, CheckCheck, Clock3 } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { progressUrl } from '../utils/invoiceShare'
-import { modes, stages, Progress, Timeline } from './ProductionTrack'
+import { stages, Progress, Timeline } from './ProductionTrack'
+import { ModePicker, ModeCorrection } from './ProductionMode'
 import { OrderDeadline } from './ProductionDeadline'
 import { OrderDesigner } from './DesignTeam'
 
@@ -27,8 +28,8 @@ function FinishDialog({stage,next,photo,confirm,cancel}) {
   </dialog>
 }
 
-export function Editor({ order, current, back, saved, worker = false, designer, onAssigned, deadline, onDeadline }) {
-  const [mode,setMode] = useState('jersey')
+export function Editor({ order, current, back, saved, worker = false, manager = false, designer, onAssigned, deadline, onDeadline }) {
+  const [mode,setMode] = useState('')
   const [photo,setPhoto] = useState(null)
   const [note,setNote] = useState('')
   const [busy,setBusy] = useState(false)
@@ -39,7 +40,7 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
   const [message,setMessage] = useState('')
   const job = current?.mode ? current : { ...current, mode, history:[] }
   const index = job.history.length
-  const steps = stages(job.mode)
+  const steps = job.mode ? stages(job.mode) : []
   const stage=steps[index], next=steps[index+1]
   const currentPhotos=updates.filter(x=>x.step===index)
   const uploadLock=useRef(false)
@@ -102,11 +103,12 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
   return <div className="max-w-5xl mx-auto space-y-4">
     <div className="flex gap-3 items-center"><button disabled={busy} onClick={back}><ArrowLeft size={17}/>Daftar</button>
       <b className="min-w-0 break-words">{order.invoiceNo} · {order.customer}</b></div>
-    {!current?.mode && <div className="flex gap-2">{Object.entries(modes).map(([key,name])=>
-      <button key={key} disabled={busy} aria-pressed={key===mode} onClick={()=>setMode(key)}>{name}</button>)}</div>}
-    <Progress job={job}/>
+    {!current?.mode && <ModePicker value={mode} disabled={busy} onChange={setMode}/>}
+    {job.mode && <Progress job={job}/>}
+    {!worker && manager && current?.mode && <ModeCorrection order={order} job={job} updates={updates}
+      busy={busy || !!photo} setBusy={setBusy} onSaved={saved}/>}
     <OrderDeadline worker={worker} orderId={order.id} value={worker ? order.deadline : deadline}
-      done={!steps[index]} busy={busy} setBusy={setBusy} onSaved={onDeadline}/>
+      done={!!job.mode && !steps[index]} busy={busy} setBusy={setBusy} onSaved={onDeadline}/>
     {!worker && onAssigned && <OrderDesigner order={order} designer={designer} locked={index>1}
       busy={busy} setBusy={setBusy} onAssigned={onAssigned}/>}
     <div className="grid md:grid-cols-2 gap-4 items-start">
@@ -149,7 +151,7 @@ export function Editor({ order, current, back, saved, worker = false, designer, 
             <a target="_blank" rel="noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent('Pantau progres '+order.invoiceNo+' di '+url)}><MessageCircle size={16}/>WhatsApp</a>
           </div></section>}
       </div>
-      {worker ? <section className="pt-panel"><h3>Detail pekerjaan</h3>{order.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}</section> : <Timeline job={job} updates={updates}/>}
+      {worker ? <section className="pt-panel"><h3>Detail pekerjaan</h3>{order.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}</section> : job.mode && <Timeline job={job} updates={updates}/>}
     </div>
   </div>
 }

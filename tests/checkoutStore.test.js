@@ -4,7 +4,7 @@ import { storeFixture } from './helpers/storeFixture.js'
 
 const id = n => `d2000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const book = id(1), customer = id(2), order = id(3), product = id(4)
-const request = { customer: 'Test', customerId: customer, items: [{ productId: product, name: 'Custom', qty: 2, price: 100000, unit: 'pcs' }],
+const request = { customer: 'Test', customerId: customer, productionMode: 'press', items: [{ productId: product, name: 'Custom', qty: 2, price: 100000, unit: 'pcs' }],
   discount: 0, tax: 0, total: 200000, paid: 50000, paymentMethod: 'hutang', receiptMethod: 'transfer', dueDate: '2026-10-01' }
 async function isolated(run, isCurrent = () => true) {
   const descriptors = new Map(['localStorage', 'sessionStorage', 'navigator'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
@@ -33,7 +33,7 @@ test('verified store checkout uses only one RPC with real DP method and no direc
   assert.equal(transport.calls.some(call => ['insert', 'update', 'delete'].includes(call.method)), false)
 }))
 
-test('the cashier sends the manual designer in the same request as the order and retains its book', async () => isolated(async (store, transport) => {
+test('the cashier sends the mode and designer in the same request as the order and retains its book', async () => isolated(async (store, transport) => {
   transport.rpcScript.push((name, args) => receipt(args))
   transport.script.push(...Array.from({ length: 4 }, () => ({ data: [], error: null })))
   const result = await store.addTransaction({ ...request, designerId: id(17) })
@@ -41,7 +41,16 @@ test('the cashier sends the manual designer in the same request as the order and
   assert.equal(result.data.bookId, book)
   const writes = transport.requests.filter(r => r.rpc)
   assert.equal(writes.length, 1)
+  assert.equal(writes[0].args.p_request.productionMode, 'press')
   assert.equal(writes[0].args.p_request.designerId, id(17))
+}))
+
+test('checkout without a mode cannot dispatch a sale or create a recovery operation', async () => isolated(async (store, transport) => {
+  const result = await store.addTransaction({...request, productionMode:undefined})
+  assert.equal(result.ok,false)
+  assert.match(result.error,/mode produksi/)
+  assert.equal(transport.requests.some(r => r.rpc),false)
+  assert.equal(localStorage.length,0)
 }))
 
 test('ambiguous checkout blocks replacement cart until exact recovery', async () => isolated(async (store, transport) => {

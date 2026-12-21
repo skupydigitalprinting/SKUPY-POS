@@ -13,6 +13,7 @@ import { invoiceShareLabel } from '../utils/invoiceShare'
 import { Button, ProductImage, EmptyState } from '../components/ui'
 import AddCustomerModal from '../components/AddCustomerModal'
 import { DeadlineInput } from '../components/ProductionDeadline'
+import { ModePicker } from '../components/ProductionMode'
 import { DesignerSelect, useDesigners } from '../components/DesignTeam'
 const Invoice = React.lazy(() => import('../components/Invoice'))
 
@@ -164,9 +165,14 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const [checkingOut, setCheckingOut] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
   const [productionDeadline,setProductionDeadline] = useState('')
+  const [productionMode,setProductionMode] = useState('')
   const [designerId, setDesignerId] = useState('')
   const team = useDesigners(bookId, !!(checkoutWorkflow && bookId && cart.length), checkoutRevision)
-  useEffect(() => { setDesignerId(''); setProductionDeadline('') }, [bookId, cart.length === 0, checkoutRevision])
+  useEffect(() => {
+    setDesignerId('')
+    setProductionDeadline('')
+    setProductionMode('')
+  }, [bookId, cart.length === 0, checkoutRevision])
   useEffect(() => {
     if (checkoutWorkflow && checkoutRevision > 0) {
       setCart([]); setDiscount(''); setDp(''); setCustomerName(''); setCustomerId(''); setCheckoutError(''); setCartOpen(false)
@@ -269,6 +275,10 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
 
   const handleCheckout = async () => {
     if (cart.length === 0 || checkingOut || pendingCheckout) return
+    if (!productionMode) {
+      setCheckoutError('Pilih mode produksi sebelum checkout.')
+      return
+    }
 
     // Validation — only block on actually-missing requirements
     const isHutang = paymentMethod === 'hutang'
@@ -304,6 +314,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
 
       const picked = customerId ? customers.find(c => c.id === customerId) : null
       const trx = {
+        productionMode,
         designerId: designerId || null,
         productionDeadline: productionDeadline || null,
         // Nama selalu hasil dari validasi di atas; tidak ada fallback "Umum".
@@ -498,6 +509,8 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       {/* CartItemsArea — satu-satunya area yang scroll */}
       <div className="cart-items flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2"
         style={{ WebkitOverflowScrolling: 'touch', paddingBottom: 24 }}>
+        {cart.length > 0 && <ModePicker value={productionMode} disabled={checkingOut || !!pendingCheckout}
+          onChange={mode => { setProductionMode(mode); setCheckoutError('') }}/>}
         {checkoutWorkflow && bookId && cart.length > 0 &&
           <>
           <DesignerSelect team={team} value={designerId} disabled={checkingOut || !!pendingCheckout}
@@ -885,7 +898,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             size="md"
             className="flex-1"
             onClick={handleCheckout}
-            disabled={cart.length === 0 || checkingOut || !!pendingCheckout}
+            disabled={cart.length === 0 || !productionMode || checkingOut || !!pendingCheckout}
           >
             {checkingOut ? (
               <>
@@ -895,7 +908,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             ) : (
               <>
                 <Receipt size={15} />
-                Checkout
+                {cart.length && !productionMode ? 'Pilih mode produksi' : 'Checkout'}
               </>
             )}
           </Button>

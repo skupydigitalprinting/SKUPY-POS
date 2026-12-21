@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import { webcrypto } from 'node:crypto'
 import { createCheckoutClient } from '../../src/lib/checkoutClient.js'
-import { fixture, as, actors, book, customer, id } from './invoice-lifecycle-fixture.js'
+import { as, actors, book, customer, id } from './invoice-lifecycle-fixture.js'
+import { setup as trackingSetup } from './checkout-tracking-fixture.js'
 
 async function setup(t, failure) {
-  const db = await fixture(t, { paid: 0 })
-  await db.query("INSERT INTO products(id,name,price,stock,unit) VALUES ($1,'Custom shirt',100000,0,'pcs')", [id(990)])
-  await db.exec(await readFile(new URL('../../supabase/security-stage2/013_atomic_checkout.sql', import.meta.url), 'utf8'))
-  await db.exec(await readFile(new URL('../../supabase/security-stage2/015_daily_invoice_numbers.sql', import.meta.url), 'utf8'))
-  const request = { bookId: book, customerId: customer, customerName: 'Synthetic customer',
+  const {db, migrate, install} = await trackingSetup(t)
+  await migrate()
+  for (const name of ['027_production_camera', '028_production_updates', '029_production_mode']) await install(name)
+  const request = { bookId: book, customerId: customer, customerName: 'Synthetic customer', productionMode: 'press',
     items: [{ productId: id(990), name: 'Custom shirt', price: 100000, qty: 2, unit: 'pcs' }],
     paid: 50000, discount: 0, method: 'transfer', notes: '', dueDate: '2026-10-01' }
   const memory = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null,

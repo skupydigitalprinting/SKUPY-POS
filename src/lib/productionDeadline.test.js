@@ -15,7 +15,7 @@ test('WIB cutoffs, blank and completed jobs', () => {
 
 test('optional production deadline survives checkout without changing payment dates or legacy drafts', () => {
   const id='00000000-0000-0000-0000-000000000001'
-  const draft={bookId:id,customerId:null,customerName:'Test',items:[{name:'Test',unit:'pcs',price:50,qty:1,productId:id}],
+  const draft={bookId:id,customerId:null,customerName:'Test',productionMode:'press',items:[{name:'Test',unit:'pcs',price:50,qty:1,productId:id}],
     method:'cash',discount:0,paid:50,dueDate:null,notes:''}
   assert.equal('productionDeadline' in normalizeCheckoutRequest(draft),false)
   const value=normalizeCheckoutRequest({...draft,productionDeadline:'2027-01-01T01:30'})
