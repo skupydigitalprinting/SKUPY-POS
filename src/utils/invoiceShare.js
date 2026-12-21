@@ -1,4 +1,5 @@
 import { formatRupiah } from './helpers.js'
+import { invoiceCustomerName } from './invoiceCustomer.js'
 import { buildWaLink, isValidWA } from './whatsapp.js'
 
 export function progressUrl(token, origin = window.location.origin) {
@@ -21,7 +22,7 @@ export async function invoiceLink(client, t, origin) {
 }
 
 export function invoiceMessage(t, link, shop = 'SKUPY') {
-  const name = t.customer && !/^umum$/i.test(t.customer.trim()) ? t.customer : 'Kak'
+  const name = invoiceCustomerName(t, 'Kak')
   return [
     `Halo ${name} 👋`, `Berikut invoice pesanan Anda di *${shop}*.`, '',
     `🧾 Invoice *${t.invoiceNo}*`, `Total *${formatRupiah(t.total)}*`,

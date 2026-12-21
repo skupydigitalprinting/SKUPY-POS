@@ -6,6 +6,7 @@ import { STORE_INFO as DEFAULT_STORE } from '../data/dummyData'
 import { copyToClipboard } from '../utils/whatsapp'
 import { useInvoiceShare } from '../hooks/useInvoiceShare'
 import { invoiceShareLabel } from '../utils/invoiceShare'
+import { invoiceCustomerName, restoreInvoiceCustomer } from '../utils/invoiceCustomer'
 import { drawTrackingFooter, trackingFooterHeight } from '../utils/invoiceTrackingQR'
 import Logo from './Logo'
 
@@ -24,6 +25,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   const issuerName = t.storeNameSnapshot || STORE_INFO.name
   const issuerAddress = t.addressSnapshot || STORE_INFO.address
   const issuerPhone = t.phoneSnapshot || STORE_INFO.phone
+  const customerName = invoiceCustomerName(t)
   const printRef = useRef(null)
   const [downloading, setDownloading] = useState(false)
   const status = STATUS_MAP[t.status]
@@ -151,20 +153,19 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
       scrollY: -window.scrollY,
       onclone: (clonedDoc, clone) => {
         // Use the cloned target, even when the offscreen invoice has no print id.
-        if (clone) {
-          clone.style.width = width + 'px'
-          clone.style.minWidth = width + 'px'
-          clone.style.maxWidth = 'none'
-          clone.style.height = 'auto'
-          clone.style.maxHeight = 'none'
-          clone.style.overflow = 'visible'
-          clone.style.boxShadow = 'none'
-          clone.style.margin = '0'
-          clone.style.transform = 'none'
-        }
+        restoreInvoiceCustomer(clone, customerName)
+        clone.style.width = width + 'px'
+        clone.style.minWidth = width + 'px'
+        clone.style.maxWidth = 'none'
+        clone.style.height = 'auto'
+        clone.style.maxHeight = 'none'
+        clone.style.overflow = 'visible'
+        clone.style.boxShadow = 'none'
+        clone.style.margin = '0'
+        clone.style.transform = 'none'
         // Also relax constraints on parent containers in the cloned doc so
         // nothing clips the invoice from above.
-        let parent = clone?.parentElement
+        let parent = clone.parentElement
         while (parent && parent !== clonedDoc.body) {
           parent.style.overflow = 'visible'
           parent.style.maxHeight = 'none'
@@ -183,7 +184,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     })
     if (!blob) throw new Error('Gagal membuat PNG')
     return blob
-  }, [])
+  }, [customerName])
 
   const { file, mode, run, busy, info: shareInfo, setInfo: setShareInfo } =
     useInvoiceShare(t, issuerName, renderInvoicePNG, onShareAction)
@@ -207,12 +208,21 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   }
 
   const handlePrint = () => {
-    const content = printRef.current?.outerHTML || ''
+    const clone = printRef.current?.cloneNode(true)
+    try {
+      restoreInvoiceCustomer(clone, customerName)
+    } catch (err) {
+      setShareInfo({ kind: 'error', text: err.message })
+      return
+    }
+    const content = clone.outerHTML
     const win = window.open('', '_blank', 'width=900,height=1200')
     if (!win) return
     win.document.write(`
       <!DOCTYPE html>
-      <html><head><title>Invoice ${t.invoiceNo}</title><meta charset="UTF-8" />
+      <html lang="id" translate="no" class="notranslate"><head>
+      <meta charset="UTF-8" /><meta name="google" content="notranslate" />
+      <title>Invoice ${t.invoiceNo}</title>
       <style>
         @import url('https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Bree+Serif&family=Sora:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@500;600;700&family=Open+Sans:wght@400;600;700;800&display=swap');
         * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -422,6 +432,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
           <div
             ref={printRef}
             id={background ? undefined : 'invoice-print'}
+            lang="id" translate="no" className="notranslate"
             style={{
               // FIXED desktop width — invoice must look identical on PC, Android, iPhone
               width: 720,
@@ -512,8 +523,8 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
 
               <div style={{ padding: 16, borderRadius: 12, background: '#f8f8fb', border: '1px solid #ececf2' }}>
                 <div style={infoLabel}>Ditagihkan Kepada</div>
-                <div style={{ fontFamily: '"Open Sans", sans-serif', fontSize: 13, fontWeight: 700, color: '#1a1a25', marginBottom: 6 }}>
-                  {(!t.customer || /^umum$/i.test(String(t.customer).trim())) ? 'Pelanggan Umum' : t.customer}
+                <div data-invoice-customer="" style={{ fontFamily: '"Open Sans", sans-serif', fontSize: 13, fontWeight: 700, color: '#1a1a25', marginBottom: 6 }}>
+                  {customerName}
                 </div>
                 {t.customerPhone && (
                   <div style={{ fontFamily: '"Open Sans", sans-serif', fontWeight: 400, fontSize: 10.5, color: '#55556a' }}>{t.customerPhone}</div>
