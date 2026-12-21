@@ -22,6 +22,9 @@ export function normalizeCheckoutRequest(value, { legacyReceipt = false } = {}) 
   if (!(legacyReceipt && !('productionMode' in value)) && !Object.keys(modes).includes(value.productionMode)) {
     throw new Error('Pilih mode produksi sebelum checkout.')
   }
+  if (value.shareProgress !== undefined && typeof value.shareProgress !== 'boolean') {
+    throw new Error('Periksa pilihan progres pelanggan.')
+  }
   if (value.productionDeadline != null && !Number.isFinite(deadlineTime(value.productionDeadline))) {
     throw new Error('Periksa tanggal dan jam deadline produksi.')
   }
@@ -35,6 +38,8 @@ export function normalizeCheckoutRequest(value, { legacyReceipt = false } = {}) 
   return { bookId: value.bookId, customerId: value.customerId, customerName: value.customerName.trim(), items,
     discount: value.discount, paid: value.paid, method: value.method, dueDate: value.dueDate, notes: value.notes,
     ...(value.productionMode ? { productionMode: value.productionMode } : {}),
+    // Omit absent flags so receipts and retries from older builds still match.
+    ...(value.shareProgress !== undefined ? { shareProgress: value.shareProgress } : {}),
     ...(value.productionDeadline ? { productionDeadline: value.productionDeadline } : {}),
     ...(value.designerId ? { designerId: value.designerId } : {}) }
 }

@@ -166,3 +166,19 @@ test('manual designer is bound to the durable checkout, including ambiguous retr
   assert.equal((await f.make().resume()).ok, true)
   assert.deepEqual(f.calls.at(-1).args.p_request, chosen)
 })
+
+test('sharing choice is boolean and survives submission and receipt validation',async()=>{
+  for (const shareProgress of [false,true]) {
+    const f=fixture()
+    f.scripts.push((name,args)=>{
+      const receipt=f.result(args.p_operation_id)
+      receipt.data.request={...request,shareProgress}
+      return receipt
+    })
+    assert.equal((await f.make().submit({...request,shareProgress})).ok,true)
+    assert.equal(f.calls[0].args.p_request.shareProgress,shareProgress)
+  }
+  const f=fixture()
+  await f.make().submit({...request,shareProgress:'false'})
+  assert.equal(f.calls.length,0)
+})

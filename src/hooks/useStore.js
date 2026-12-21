@@ -1584,6 +1584,7 @@ export function useStore(verifiedSession = null) {
       bookId: writeBookId, customerId: trx.customerId || null, customerName: trx.customer,
       designerId: trx.designerId,
       productionMode: trx.productionMode,
+      shareProgress: trx.shareProgress,
       productionDeadline: trx.productionDeadline,
       items: trx.items, discount: trx.discount, paid: trx.paid,
       method: trx.paymentMethod === 'hutang' && trx.paid > 0 ? trx.receiptMethod : trx.paymentMethod,

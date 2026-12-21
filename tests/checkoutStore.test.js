@@ -36,12 +36,13 @@ test('verified store checkout uses only one RPC with real DP method and no direc
 test('the cashier sends the mode and designer in the same request as the order and retains its book', async () => isolated(async (store, transport) => {
   transport.rpcScript.push((name, args) => receipt(args))
   transport.script.push(...Array.from({ length: 4 }, () => ({ data: [], error: null })))
-  const result = await store.addTransaction({ ...request, designerId: id(17) })
+  const result = await store.addTransaction({ ...request, designerId: id(17), shareProgress:true })
   assert.equal(result.ok, true)
   assert.equal(result.data.bookId, book)
   const writes = transport.requests.filter(r => r.rpc)
   assert.equal(writes.length, 1)
   assert.equal(writes[0].args.p_request.productionMode, 'press')
+  assert.equal(writes[0].args.p_request.shareProgress, true)
   assert.equal(writes[0].args.p_request.designerId, id(17))
 }))
 

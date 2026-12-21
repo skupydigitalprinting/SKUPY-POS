@@ -13,7 +13,7 @@ import { invoiceShareLabel } from '../utils/invoiceShare'
 import { Button, ProductImage, EmptyState } from '../components/ui'
 import AddCustomerModal from '../components/AddCustomerModal'
 import { DeadlineInput } from '../components/ProductionDeadline'
-import { ModePicker } from '../components/ProductionMode'
+import { ModePicker, ProgressSwitch } from '../components/ProductionMode'
 import { DesignerSelect, useDesigners } from '../components/DesignTeam'
 const Invoice = React.lazy(() => import('../components/Invoice'))
 
@@ -166,6 +166,10 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const [checkoutError, setCheckoutError] = useState('')
   const [productionDeadline,setProductionDeadline] = useState('')
   const [productionMode,setProductionMode] = useState('')
+  const [shareProgress,setShareProgress] = useState(false)
+  useEffect(() => {
+    setShareProgress(false)
+  }, [bookId, cart.length === 0, checkoutRevision, customerId, customerName])
   const [designerId, setDesignerId] = useState('')
   const team = useDesigners(bookId, !!(checkoutWorkflow && bookId && cart.length), checkoutRevision)
   useEffect(() => {
@@ -315,6 +319,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       const picked = customerId ? customers.find(c => c.id === customerId) : null
       const trx = {
         productionMode,
+        shareProgress,
         designerId: designerId || null,
         productionDeadline: productionDeadline || null,
         // Nama selalu hasil dari validasi di atas; tidak ada fallback "Umum".
@@ -517,6 +522,8 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             onChange={id => { setDesignerId(id); setCheckoutError('') }}/>
           <DeadlineInput disabled={checkingOut || !!pendingCheckout} value={productionDeadline} onChange={setProductionDeadline}/>
           </>}
+        {checkoutWorkflow && cart.length > 0 && <ProgressSwitch checked={shareProgress}
+          disabled={checkingOut || !!pendingCheckout} onChange={setShareProgress}/>}
         {cart.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-2 py-8">
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center"
@@ -1268,7 +1275,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     style={{ background:'linear-gradient(135deg,#15803d,#0f766e)',color:'#fff' }}
                   >
                     {invoiceShare ? <MessageCircle size={17} /> : <Loader2 size={17} className="animate-spin" />}
-                    {invoiceShareLabel(invoiceShare?.mode, checkoutWorkflow
+                    {invoiceShareLabel(invoiceShare?.mode, invoiceShare?.hasProgress
                       ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp')}
                   </button>
                   {invoiceShare?.mode === 'caption' && (

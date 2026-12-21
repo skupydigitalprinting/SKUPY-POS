@@ -128,7 +128,7 @@ export default function Workshop({user,logout}) {
                 <h3>{job.customer || 'Umum'}</h3>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
-                <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>Foto tahap {stage}</span>
+                <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage} · Foto {job.shared===false?'opsional':'wajib'}</span>
               </button>
             })}
           </>}

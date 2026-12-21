@@ -158,8 +158,8 @@ export default function CustomerStatus({job,error,read,steps,mode,demo=false}){
                 {entry && <><time dateTime={entry.at}>{when(entry.at)}</time>{entry.note && <p>{entry.note}</p>}</>}
               </div>
               {total>0 ? <button className="ct-photo" aria-label={'Lihat galeri '+name} onClick={()=>openGallery(i)}>
-                <Camera size={15}/>{total+(entry?1:0)} foto</button> :
-                entry && !demo && <StagePhoto job={job} index={i} name={name} read={read} latest={!hasGallery && i===count-1}/>}
+                <Camera size={15}/>{total+(entry && entry.photo!==false?1:0)} foto</button> :
+                entry && entry.photo!==false && !demo && <StagePhoto job={job} index={i} name={name} read={read} latest={!hasGallery && i===count-1}/>}
               {active && <span className="ct-badge"><i/>Sedang diproses</span>}
             </li>
           })}</ol>

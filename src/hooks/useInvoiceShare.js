@@ -110,9 +110,9 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
 
   useEffect(() => {
     if (!onShareAction || !mode || busy) return
-    onShareAction({ transaction, mode, run })
+    onShareAction({ transaction, mode, run, hasProgress: !!file?.link })
     return () => onShareAction(null)
-  }, [onShareAction, transaction, mode, run, busy])
+  }, [onShareAction, transaction, mode, run, busy, file])
 
   return { file, mode, run, busy, info, setInfo }
 }

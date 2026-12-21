@@ -1,7 +1,31 @@
 import React, { useState } from 'react'
-import { CheckCircle2, Circle, Pencil, Printer, Shirt } from 'lucide-react'
+import { CheckCircle2, Circle, Pencil, Printer, Shirt, Route, LockKeyhole } from 'lucide-react'
 import { modes, stages } from '../utils/productionStages'
 import { getDataClient } from '../lib/supabase'
+
+export function ProgressSwitch({ checked, onChange, disabled }) {
+  const Hint = checked ? CheckCircle2 : LockKeyhole
+  return <label className="block rounded-2xl p-3 cursor-pointer transition-colors"
+    style={{ background:checked?'var(--accent-glow)':'var(--bg-card)',
+      border:'1px solid '+(checked?'var(--accent)':'var(--border-strong)') }}>
+    <span className="flex gap-2 items-center min-h-11">
+      <span className="hidden sm:grid place-items-center w-8 h-8 rounded-xl shrink-0"
+        style={{color:'var(--accent-light)',background:'var(--accent-glow)'}}><Route size={17}/></span>
+      <strong className="flex-1 text-sm" style={{color:'var(--text-primary)'}}>Bagikan progres ke pelanggan</strong>
+      <input type="checkbox" role="switch" aria-label="Bagikan progres ke pelanggan" checked={checked}
+        onChange={e=>onChange(e.target.checked)} disabled={disabled} className="peer sr-only"/>
+      <span aria-hidden="true" className="w-11 h-6 shrink-0 p-[3px] rounded-full peer-focus-visible:ring-2 peer-disabled:opacity-50 transition-colors"
+        style={{background:checked?'var(--accent)':'#606076'}}>
+        <span className={'block w-[18px] h-[18px] bg-white rounded-full shadow transition-transform '+(checked?'translate-x-5':'')}/>
+      </span>
+    </span>
+    <span className="flex items-start gap-2 mt-1 text-xs leading-relaxed" aria-live="polite" style={{color:'var(--text-secondary)'}}>
+      <Hint size={15} className="mt-0.5 shrink-0" style={checked?{color:'var(--green)'}:undefined}/>
+      {checked?'Foto wajib tiap tahap. QR progres muncul di invoice dan link ikut dibagikan di WhatsApp.'
+        :'Hanya untuk tim. Foto opsional. Invoice dan pesan WhatsApp tanpa QR atau link progres.'}
+    </span>
+  </label>
+}
 
 export function ModePicker({ value, onChange, disabled }) {
   return <fieldset className="min-w-0 mb-3" disabled={disabled}>

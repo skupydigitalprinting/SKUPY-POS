@@ -103,6 +103,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
               <div className="flex justify-between gap-2"><small>{t.invoiceNo}</small><b>{status(job)}</b></div>
               <DeadlineBadge value={deadlines[t.id]} now={now} done={status(job)==='Tuntas'}/>
               <h3>{t.customer || 'Umum'}</h3>
+              <small>{job?.token?'Progres pelanggan aktif':'Progres internal'}</small>
               {designers[t.id] ? <p className="capitalize">PIC Desain · {designers[t.id].name}</p> :
                 status(job)==='Desain' && <span className="text-amber-300">Belum ada PIC Desain</span>}
               <div className="flex justify-between"><p>{job?.mode?modes[job.mode]:'Pilih alur produksi'}</p>{percent}%</div>

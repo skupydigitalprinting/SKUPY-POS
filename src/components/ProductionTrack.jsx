@@ -38,7 +38,7 @@ export function Progress({ job }) {
   </header>
 }
 
-export function Timeline({ job,updates=[] }) {
+export function Timeline({ job,updates=[],readTeamPhoto }) {
   const [photo,setPhoto] = useState(null)
   const [error,setError] = useState('')
   const [loading,setLoading] = useState(null)
@@ -46,7 +46,7 @@ export function Timeline({ job,updates=[] }) {
     setLoading(i)
     setError('')
     try {
-      const data = await read(job.token,i)
+      const data = await readTeamPhoto(i)
       if (!data) throw new Error()
       setPhoto('data:image/jpeg;base64,' + data)
     } catch { setError('Foto tidak dapat dibuka. Coba lagi.') }
@@ -76,7 +76,7 @@ export function Timeline({ job,updates=[] }) {
               ? 'Kamera · Diambil '+photoTime(details.takenAt) : 'Galeri'}</p>}
             <div className="break-words">{entry.note}</div></>}
         </div>
-        {entry && <button disabled={loading!==null} onClick={()=>show(i)} aria-label={'Lihat foto '+name}>
+        {entry && entry.photo!==false && <button disabled={loading!==null} onClick={()=>show(i)} aria-label={'Lihat foto '+name}>
           <ZoomIn size={16}/>{loading===i?'…':'Foto'}</button>}
       </li>
     })}</ol>

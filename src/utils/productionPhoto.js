@@ -61,6 +61,6 @@ export function stagePhotos(job,step) {
   const photos=(job.updates || []).filter(item=>item.step===step)
     .map(item=>({...item,picture:item.id}))
   const end=job.history[step]
-  if (end) photos.push({...end,picture:step})
+  if (end && end.photo!==false) photos.push({...end,picture:step})
   return photos
 }
