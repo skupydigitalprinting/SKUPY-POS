@@ -27,10 +27,21 @@ export function isValidWA(raw) {
   return /^62\d{8,14}$/.test(n)
 }
 
-/** Build a wa.me URL with pre-filled text. */
-export function buildWaLink(phone, text) {
+function usesMobileWhatsApp(api) {
+  const platform = api.userAgentData?.platform || api.platform || ''
+  return api.userAgentData?.mobile === true ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(`${platform} ${api.userAgent || ''}`) ||
+    (/Mac/i.test(platform) && api.maxTouchPoints > 1) // iPadOS in desktop mode
+}
+
+/** Skip wa.me on desktop: its redirect can replace emoji with U+FFFD. */
+export function buildWaLink(phone, text, api = globalThis.navigator ?? {}) {
   const n = normalizePhone(phone)
   const t = encodeURIComponent(text || '')
+  if (!usesMobileWhatsApp(api)) {
+    const recipient = n ? `phone=${n}&` : ''
+    return `https://web.whatsapp.com/send/?${recipient}text=${t}`
+  }
   return n ? `https://wa.me/${n}?text=${t}` : `https://wa.me/?text=${t}`
 }
 
@@ -38,13 +49,13 @@ export function buildWaLink(phone, text) {
 
 export const TEMPLATES = {
   chat: ({ name }) =>
-    `Halo ${name || 'Customer'}, terima kasih sudah berbelanja di Skupy Printing. Semoga selalu puas dengan layanan kami 🙏`,
+    `Halo ${name || 'Pelanggan'}, terima kasih sudah berbelanja di Skupy Printing. Semoga selalu puas dengan layanan kami 🙏`,
 
   reminder: ({ name, remaining, invoiceNo, dueDate }) => {
     const lines = [
-      `Halo ${name || 'Customer'},`,
+      `Halo ${name || 'Pelanggan'},`,
       ``,
-      `Kami ingin mengingatkan bahwa masih terdapat sisa pembayaran sebesar *${formatRupiah(remaining)}*${invoiceNo ? ` untuk invoice ${invoiceNo}` : ''}.`,
+      `Kami ingin mengingatkan bahwa masih terdapat sisa pembayaran sebesar *${formatRupiah(remaining)}*${invoiceNo ? ` untuk faktur ${invoiceNo}` : ''}.`,
       dueDate ? `Jatuh tempo: *${dueDate}*` : null,
       ``,
       `Mohon segera dilakukan pembayaran. Terima kasih atas perhatiannya 🙏`,
@@ -54,11 +65,11 @@ export const TEMPLATES = {
 
   invoice: ({ name, invoiceNo, total, link, storeName = 'Skupy Printing' }) => {
     const lines = [
-      `Halo ${name || 'Customer'}, berikut invoice pesanan Anda:`,
+      `Halo ${name || 'Pelanggan'}, berikut faktur pesanan Anda.`,
       ``,
-      `*Invoice:* ${invoiceNo || '-'}`,
-      `*Total:* ${formatRupiah(total || 0)}`,
-      link ? `*Link:* ${link}` : null,
+      `*Faktur* ${invoiceNo || '-'}`,
+      `*Total* ${formatRupiah(total || 0)}`,
+      link ? `*Tautan* ${link}` : null,
       ``,
       `Terima kasih telah berbelanja di ${storeName} 🙏`,
     ].filter(Boolean)
@@ -66,7 +77,7 @@ export const TEMPLATES = {
   },
 
   thanks: ({ name, invoiceNo, total }) =>
-    `Halo ${name || 'Customer'}, terima kasih atas pembayaran sebesar *${formatRupiah(total || 0)}*${invoiceNo ? ` untuk invoice ${invoiceNo}` : ''}. Pesanan Anda sedang kami proses 🚀`,
+    `Halo ${name || 'Pelanggan'}, terima kasih atas pembayaran sebesar *${formatRupiah(total || 0)}*${invoiceNo ? ` untuk faktur ${invoiceNo}` : ''}. Pesanan Anda sedang kami proses 🚀`,
 }
 
 /** Copy text to clipboard (with fallback). */

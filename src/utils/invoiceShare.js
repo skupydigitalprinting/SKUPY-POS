@@ -4,7 +4,7 @@ import { buildWaLink, isValidWA } from './whatsapp.js'
 
 export function progressUrl(token, origin = window.location.origin) {
   if (typeof token !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token)) {
-    throw new Error('Tautan progres tidak valid. Muat ulang invoice.')
+    throw new Error('Tautan progres tidak valid. Muat ulang faktur.')
   }
   return new URL('/#track/' + token, origin).href
 }
@@ -15,7 +15,7 @@ export async function invoiceLink(client, t, origin) {
     expected_phone: t.customerPhone || '', expected_version: t.version ?? null,
   })
   if (error) throw new Error(error.code === '42501'
-    ? 'Invoice berubah atau tidak dapat diakses. Buka ulang dari menu Order.'
+    ? 'Faktur berubah atau tidak dapat diakses. Buka ulang dari daftar pesanan.'
     : 'Tautan progres belum bisa dimuat. Periksa koneksi dan coba lagi.')
   // Invoices from before the rollout may have no production record.
   return data === null ? null : progressUrl(data, origin)
@@ -29,10 +29,10 @@ export function progressWhatsAppUrl(order, link) {
   const message = [
     `Halo ${greeting} 👋`,
     `Kabar baik! 🎉 Pesanan Anda di *${shop}* kini bisa dipantau secara langsung.`,
-    `🧾 Invoice *${order.invoiceNo}*`,
-    '📦 *Pantau progres dan foto produksi melalui link berikut*',
+    `🧾 Faktur *${order.invoiceNo}*`,
+    '📦 *Pantau progres dan foto produksi melalui tautan berikut*',
     link,
-    'Link ini akan diperbarui setiap kali tim kami memperbarui progres produksi.',
+    'Setiap kali tim kami memperbarui progres produksi, Anda bisa melihatnya di tautan yang sama.',
     `Terima kasih atas kepercayaannya kepada ${shop} 🙏`,
   ].join('\n\n')
   return buildWaLink(order.customerPhone, message)
@@ -41,8 +41,8 @@ export function progressWhatsAppUrl(order, link) {
 export function invoiceMessage(t, link, shop = 'SKUPY') {
   const name = invoiceCustomerName(t, 'Kak')
   return [
-    `Halo ${name} 👋`, `Berikut invoice pesanan Anda di *${shop}*.`, '',
-    `🧾 Invoice *${t.invoiceNo}*`, `Total *${formatRupiah(t.total)}*`,
+    `Halo ${name} 👋`, `Berikut faktur pesanan Anda di *${shop}*.`, '',
+    `🧾 Faktur *${t.invoiceNo}*`, `Total *${formatRupiah(t.total)}*`,
     ...(t.remaining > 0 ? [`Sisa tagihan *${formatRupiah(t.remaining)}*`] :
       t.remaining === 0 || t.status === 'lunas' ? ['✅ Lunas'] : []),
     ...(link ? ['', '📦 *Pantau progres pesanan dan foto produksi*', link] : []),
@@ -53,11 +53,11 @@ export function invoiceMessage(t, link, shop = 'SKUPY') {
 export function invoiceShareLabel(mode, nativeLabel) {
   switch (mode) {
     case 'native': return nativeLabel
-    case 'caption': return 'WhatsApp + caption'
+    case 'caption': return 'WhatsApp + teks'
     case 'clipboard': return 'Salin gambar & buka WhatsApp'
     case 'manual': return 'Pilihan WhatsApp'
-    case 'retry': return 'Coba siapkan invoice lagi'
-    default: return 'Menyiapkan invoice…'
+    case 'retry': return 'Coba siapkan faktur lagi'
+    default: return 'Menyiapkan faktur…'
   }
 }
 
@@ -72,8 +72,8 @@ function captionPhone(value) {
 // directly inside the cashier's click, before any asynchronous work.
 export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item = globalThis.ClipboardItem) {
   const text = invoiceMessage(t, link, shop)
-  const waUrl = buildWaLink(isValidWA(t.customerPhone) ? t.customerPhone : '', text)
-  const filename = `Invoice-${t.invoiceNo}.png`
+  const waUrl = buildWaLink(isValidWA(t.customerPhone) ? t.customerPhone : '', text, api)
+  const filename = `Faktur-${t.invoiceNo}.png`
   let share
   if (typeof api.share === 'function' && typeof api.canShare === 'function' && typeof File === 'function') {
     try {
@@ -90,7 +90,7 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
   const apple = /Mac|iPhone|iPad|iPod/i.test([api.userAgentData?.platform, api.platform, api.userAgent].join(' '))
   const captionUrl = link && copyImage ? value => {
     const phone = captionPhone(value)
-    return phone ? buildWaLink(phone, text) : null
+    return phone ? buildWaLink(phone, text, api) : null
   } : null
   const mode = captionUrl && (apple || !share) ? 'caption'
     : share ? 'native' : copyImage ? 'clipboard' : 'manual'

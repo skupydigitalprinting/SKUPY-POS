@@ -10,28 +10,48 @@ const origin='https://pos.skupy.id'
 const png=new Blob(['invoice'],{type:'image/png'})
 const link=progressUrl(token,origin)
 
+test('desktop skips the wa.me redirect and preserves emoji, line breaks, and the tracking fragment', () => {
+  const text = `👋🏽 Halo Bima + A&B 🎉\n🧾 *#123* ✅\n📦 ${link}\n🙏`
+  for (const platform of ['Win32','MacIntel','Linux x86_64']) {
+    const draft = new URL(buildWaLink('+62 812-3456-7890', text, {platform}))
+    assert.equal(draft.origin + draft.pathname, 'https://web.whatsapp.com/send/')
+    assert.equal(draft.hash, '')
+    assert.deepEqual([...draft.searchParams], [['phone','6281234567890'],['text',text]])
+  }
+})
+
+test('mobile WhatsApp keeps its app links including iPads in desktop mode', () => {
+  for (const api of [{userAgent:'Android'}, {userAgentData:{mobile:true}},
+    {platform:'MacIntel',maxTouchPoints:5}, {platform:'iPhone'}]) {
+    const url = new URL(buildWaLink('', 'Halo 👋', api))
+    assert.equal(url.origin + url.pathname, 'https://wa.me/')
+    assert.equal(url.searchParams.get('text'), 'Halo 👋')
+  }
+})
+
 test('standalone progress sharing opens a personalized WhatsApp draft without invoice payment data', () => {
   const draft = new URL(progressWhatsAppUrl(tx, link))
-  assert.equal(draft.origin, 'https://wa.me')
-  assert.equal(draft.pathname, '/6281234567890')
+  assert.equal(draft.origin + draft.pathname, 'https://web.whatsapp.com/send/')
+  assert.equal(draft.searchParams.get('phone'), '6281234567890')
   assert.equal(draft.searchParams.get('text'), `Halo Kak Ani & Co 👋
 
 Kabar baik! 🎉 Pesanan Anda di *SKUPY* kini bisa dipantau secara langsung.
 
-🧾 Invoice *SKP-001*
+🧾 Faktur *SKP-001*
 
-📦 *Pantau progres dan foto produksi melalui link berikut*
+📦 *Pantau progres dan foto produksi melalui tautan berikut*
 
 ${link}
 
-Link ini akan diperbarui setiap kali tim kami memperbarui progres produksi.
+Setiap kali tim kami memperbarui progres produksi, Anda bisa melihatnya di tautan yang sama.
 
 Terima kasih atas kepercayaannya kepada SKUPY 🙏`)
 })
 
 test('progress draft handles walk-ins, existing greetings, and the invoice store', () => {
   const draft = new URL(progressWhatsAppUrl({ ...tx, customer: 'Umum', customerPhone: '' }, link))
-  assert.equal(draft.pathname, '/')
+  assert.equal(draft.origin + draft.pathname, 'https://web.whatsapp.com/send/')
+  assert.equal(draft.searchParams.has('phone'), false)
   assert.match(draft.searchParams.get('text'), /^Halo Kak 👋/)
   const other = new URL(progressWhatsAppUrl({ ...tx, customer: 'Kak Dini', storeNameSnapshot: 'THEWA' }, link))
   const text = other.searchParams.get('text')
@@ -54,7 +74,12 @@ test('Apple uses a prefilled WhatsApp draft even if the OS claims it supports fi
     assert.equal(ready.mode, 'caption')
     assert.equal(writes.length, 0)
     const target = new URL(ready.captionUrl(ready.phone))
-    assert.equal(target.pathname, '/6281234567890')
+    if (platform === 'MacIntel') {
+      assert.equal(target.origin + target.pathname, 'https://web.whatsapp.com/send/')
+      assert.equal(target.searchParams.get('phone'), '6281234567890')
+    } else {
+      assert.equal(target.origin + target.pathname, 'https://wa.me/6281234567890')
+    }
     assert.equal(target.searchParams.get('text'), invoiceMessage(tx, link))
     assert.equal(target.searchParams.get('text').split(link).length, 2)
     await ready.copyImage()
@@ -73,7 +98,7 @@ test('caption needs a specific recipient, allows a one-time self test, and never
     assert.equal(ready.captionUrl(value), null)
   }
   const url = new URL(ready.captionUrl('+62 812-3456-7891'))
-  assert.equal(url.pathname, '/6281234567891')
+  assert.equal(url.searchParams.get('phone'), '6281234567891')
   assert.equal(url.searchParams.get('text'), invoiceMessage(order, link))
   assert.equal(order.customerPhone, '')
 })
@@ -98,7 +123,7 @@ test('one synchronous share call carries the PNG and the complete caption, even 
   const first=ready.share()
   assert.equal(calls.length,1,'must invoke share before yielding user activation')
   await first
-  assert.equal(calls[0].files[0].name,'Invoice-SKP-001.png')
+  assert.equal(calls[0].files[0].name,'Faktur-SKP-001.png')
   assert.equal(calls[0].files[0].type,'image/png')
   assert.equal(await calls[0].files[0].text(),'invoice')
   assert.equal(calls[0].text,invoiceMessage(tx,link))
@@ -124,7 +149,7 @@ test('when file sharing is unavailable, copy the PNG and preserve the caption in
   await ready.copyImage()
   assert.equal(writes[0][0].types['image/png'],png)
   const url=new URL(ready.waUrl)
-  assert.equal(url.pathname,'/6281234567890')
+  assert.equal(url.searchParams.get('phone'),'6281234567890')
   assert.equal(url.searchParams.get('text'),invoiceMessage(tx,link))
 })
 
@@ -133,7 +158,7 @@ test('without file or clipboard support an old invoice keeps an explicit text an
   assert.equal(ready.mode,'manual')
   assert.equal(ready.blob,png)
   const url=new URL(ready.waUrl)
-  assert.equal(url.pathname,'/')
+  assert.equal(url.searchParams.has('phone'),false)
   assert.doesNotMatch(url.searchParams.get('text'),/#track/)
 })
 test('WhatsApp shares one clickable, stable tracking link, including through URL encoding',async()=>{
@@ -150,7 +175,7 @@ test('WhatsApp shares one clickable, stable tracking link, including through URL
   assert.match(msg,/Sisa tagihan.*50\.000/)
   assert.equal(msg.split('\n').filter(l=>l===link).length,1)
   const wa=new URL(buildWaLink(tx.customerPhone,msg))
-  assert.equal(wa.pathname,'/6281234567890')
+  assert.equal(wa.searchParams.get('phone'),'6281234567890')
   assert.equal(wa.searchParams.get('text'),msg)
   assert.match(invoiceMessage({...tx,remaining:0},link,'SKUPY'),/Lunas/)
   assert.equal(progressUrl(token,origin),link)

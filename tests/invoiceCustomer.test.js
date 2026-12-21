@@ -17,6 +17,18 @@ test('invoice previews and background WhatsApp images opt out of translation', a
   try {
     const { default: Invoice } = await vite.ssrLoadModule('/src/components/Invoice.jsx')
     for (const background of [false, true]) {
+      for (const [paymentMethod, label] of [['cash', 'Tunai'], ['transfer', 'Transfer Bank']]) {
+        const transaction = { ...order, paymentMethod, customer: 'lucklig',
+          items: [{ name: 'Full Print & Press', qty: 1, price: 100, unit: 'pcs' }] }
+        const storeInfo = { name: 'SKUPY', tagline: 'CUSTOMIZE YOUR PRODUCT HERE' }
+        const html = renderToStaticMarkup(React.createElement(Invoice, { transaction, storeInfo, background }))
+        const text = html.replace(/<[^>]+>/g, ' ')
+        for (const expected of ['FAKTUR', 'Ditagihkan Kepada', 'lucklig', 'Belum lunas',
+          'Full Print &amp; Press', 'Jumlah', 'Buah', label, 'Diterbitkan oleh SKUPY']) {
+          assert.ok(text.includes(expected), expected)
+        }
+        assert.doesNotMatch(text, /\b(Invoice|Qty|Pending|Cash|Powered by|Customize|Preview|PCS)\b|Bank Transfer/i)
+      }
       for (const customer of ['Mawar', 'Rose', 'UMUM', '']) {
         const transaction = { ...order, customer }
         const html = renderToStaticMarkup(React.createElement(Invoice, { transaction, background }))

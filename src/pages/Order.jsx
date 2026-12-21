@@ -172,10 +172,10 @@ export default function Order({
     // Satu sumber daftar aksi — dipakai dropdown maupun bottom sheet.
     const actions = [
       { icon: Eye, label: 'Lihat Detail', onClick: () => setViewTrx(t) },
-      ...(invoiceWorkflow ? [{ icon: Pencil, label: 'Edit Invoice', onClick: () => setInvoiceAction({ id: t.id, mode: 'edit' }) }] : []),
+      ...(invoiceWorkflow ? [{ icon: Pencil, label: 'Ubah Faktur', onClick: () => setInvoiceAction({ id: t.id, mode: 'edit' }) }] : []),
       ...(t.remaining > 0 ? [{ icon: Wallet, label: 'Bayar', color: '#10d98a', onClick: () => openPay(t) }] : []),
       ...(canEditOrderCustomer(t) ? [{ icon: UserCog, label: 'Edit Customer', color: '#38BDF8', onClick: () => { setReassignTrx(t); setReassignNewId('') } }] : []),
-      { icon: Printer, label: 'Cetak Invoice', onClick: () => setPrintTrx(t) },
+      { icon: Printer, label: 'Cetak Faktur', onClick: () => setPrintTrx(t) },
       { icon: MessageCircle, color: '#25d366', disabled: !share,
         label: invoiceShareLabel(share?.mode, 'WhatsApp'),
         onClick: () => { setPrintTrx(t); share.run() } },
@@ -645,7 +645,7 @@ export default function Order({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari customer atau invoice..."
+              placeholder="Cari pelanggan atau faktur..."
               className="w-full pl-9 pr-4 py-2.5 rounded-xl text-sm"
               style={{
                 background: 'var(--bg-card)',
@@ -787,7 +787,7 @@ export default function Order({
               borderBottom: '1px solid var(--border)',
               background: 'var(--bg-elevated)',
             }}>
-            <span className="px-2.5 truncate text-left"  style={{ borderRight: '1px solid var(--border)' }}>Invoice</span>
+            <span className="px-2.5 truncate text-left"  style={{ borderRight: '1px solid var(--border)' }}>Faktur</span>
             <span className="px-2.5 truncate text-left"  style={{ borderRight: '1px solid var(--border)' }}>Customer</span>
             <span className="px-2.5 truncate text-right" style={{ borderRight: '1px solid var(--border)' }}>Total</span>
             <span className="px-2.5 truncate text-right" style={{ borderRight: '1px solid var(--border)' }}>Sisa</span>
@@ -820,7 +820,7 @@ export default function Order({
                 >
                   {/* Invoice — boleh 2 baris · klik = preview invoice */}
                   <div className="px-2.5 min-w-0 py-1.5" style={{ borderRight: '1px solid var(--border)' }}>
-                    <button onClick={() => setPrintTrx(t)} title="Lihat preview invoice" className="text-[11px] font-bold leading-tight text-left underline decoration-dotted hover:opacity-80" style={{ color: 'var(--accent-light)', fontFamily: 'Syne', wordBreak: 'break-all', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.invoiceNo}</button>
+                    <button onClick={() => setPrintTrx(t)} title="Lihat pratinjau faktur" className="text-[11px] font-bold leading-tight text-left underline decoration-dotted hover:opacity-80" style={{ color: 'var(--accent-light)', fontFamily: 'Syne', wordBreak: 'break-all', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{t.invoiceNo}</button>
                     <p className="text-[10px]" style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{timeAgo(t.date)}</p>
                   </div>
                   {/* Customer — boleh 2 baris */}
@@ -1160,7 +1160,7 @@ export default function Order({
                   fontFamily: 'Syne',
                 }}
               >
-                <Printer size={14} /> Cetak Invoice
+                <Printer size={14} /> Cetak Faktur
               </button>
             </div>
           </div>
@@ -1663,7 +1663,7 @@ export default function Order({
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>
-                <div className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Invoice</div>
+                <div className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>Faktur</div>
                 <div className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>{reassignTrx.invoiceNo}</div>
               </div>
               <div className="rounded-xl p-3" style={{ background: 'var(--bg-elevated)' }}>

@@ -25,8 +25,8 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       setInfo({ kind: 'error', text })
       setBusy(false)
     }
-    const timeout = setTimeout(() => fail('Persiapan invoice terlalu lama. Coba lagi.'), 25000)
-    const unsubscribe = onDataSessionReset(() => fail('Sesi berubah. Buka ulang invoice.'))
+    const timeout = setTimeout(() => fail('Persiapan faktur terlalu lama. Coba lagi.'), 25000)
+    const unsubscribe = onDataSessionReset(() => fail('Sesi berubah. Buka ulang faktur.'))
     const start = setTimeout(async () => {
       try {
         const link = secureAuthEnabled ? await invoiceLink(getDataClient(), transaction) : null
@@ -37,10 +37,10 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
         setPrepared({ transaction, job, ...file })
         // A menu left open must not retain a previously verified customer link indefinitely.
         if (secureAuthEnabled) expiry = setTimeout(() => {
-          fail('Invoice sudah lama terbuka. Siapkan ulang untuk memeriksa data terbaru.')
+          fail('Faktur sudah lama terbuka. Siapkan ulang untuk memeriksa data terbaru.')
         }, 120000)
       } catch (err) {
-        if (job.active) fail(err.message || 'Gagal menyiapkan invoice. Coba lagi.')
+        if (job.active) fail(err.message || 'Gagal menyiapkan faktur. Coba lagi.')
       } finally {
         clearTimeout(timeout)
       }
@@ -64,33 +64,33 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
     }
     if (!file?.job.active || file.job.busy) return
     if (method === 'manual') {
-      setInfo({ kind: 'info', fallback: true, text: 'Browser ini belum mendukung berbagi atau menyalin gambar. Buka chat dan unduh gambar invoice jika diperlukan.' })
+      setInfo({ kind: 'info', fallback: true, text: 'Peramban ini belum mendukung berbagi atau menyalin gambar. Buka percakapan dan unduh gambar faktur jika diperlukan.' })
       return
     }
     const caption = method === 'caption'
     const destination = caption ? file.captionUrl?.(recipient) : file.waUrl
     if (caption && !destination) {
-      setInfo({ caption, text: 'Masukkan nomor tujuan untuk membuka chat dengan caption.' })
+      setInfo({ caption, text: 'Masukkan nomor tujuan untuk membuka percakapan dengan teks yang sudah disiapkan.' })
       return
     }
     const { job } = file
     job.busy = true
     setBusy(true)
-    setInfo(caption ? { caption, text: 'Menyalin gambar invoice…' } : null)
+    setInfo(caption ? { caption, text: 'Menyalin gambar faktur…' } : null)
     try {
       if (method === 'native') {
         // Nothing asynchronous may precede this call in the click handler.
         await file.share()
         if (job.active) setInfo({ kind: 'success', text: file.captionUrl
-          ? 'Periksa caption di WhatsApp. Jika kosong, gunakan WhatsApp + caption.'
-          : file.link ? 'Jika caption kosong, salin caption ke WhatsApp sebelum mengirim.'
+          ? 'Periksa keterangan gambar di WhatsApp. Jika kosong, gunakan WhatsApp + teks.'
+          : file.link ? 'Jika keterangan gambar kosong, salin teks ke WhatsApp sebelum mengirim.'
           : 'Periksa gambar dan penerima di WhatsApp.' })
       } else {
         await file.copyImage()
         if (!job.active) return
         setInfo({ kind: 'success', fallback: true, caption, destination, text: caption
-          ? 'Gambar disalin. Tunggu teks dan link muncul di chat, lalu tempel gambar satu kali. Periksa caption sebelum menekan Kirim.'
-          : 'Gambar disalin. Tempel di chat WhatsApp, lalu periksa pesan sebelum mengirim.' })
+          ? 'Gambar disalin. Tunggu teks dan tautan muncul di percakapan, lalu tempel gambar satu kali. Periksa keterangan gambar sebelum menekan Kirim.'
+          : 'Gambar disalin. Tempel di percakapan WhatsApp, lalu periksa pesan sebelum mengirim.' })
         window.open(destination, '_blank', 'noopener,noreferrer')
       }
     } catch (err) {
@@ -101,7 +101,7 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       }
       setInfo({ kind: 'error', fallback: true, caption, text: method === 'native'
         ? 'Menu berbagi gagal dibuka. Coba lagi atau gunakan pilihan di bawah.'
-        : 'Gambar belum disalin. Izinkan akses papan klip atau unduh gambar invoice.' })
+        : 'Gambar belum disalin. Izinkan akses papan klip atau unduh gambar faktur.' })
     } finally {
       job.busy = false
       if (job.active) setBusy(false)

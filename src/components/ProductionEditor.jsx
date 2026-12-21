@@ -90,7 +90,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       setSent(null)
       setNote('')
       saved(data)
-      setMessage('Progres aktif. Salin link atau buka ulang invoice untuk mendapatkan QR terbaru.')
+      setMessage('Progres aktif. Salin tautan atau buka ulang faktur untuk mendapatkan QR terbaru.')
     } catch {
       setMessage('Aktivasi belum terkonfirmasi. Buka ulang pesanan untuk memeriksa statusnya.')
     } finally {
@@ -150,7 +150,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       <h3>Progres internal · Foto opsional</h3>
       <p>Foto dan catatan hanya dapat dilihat tim.</p>
       {!worker && manager && (activating ? <>
-        <p>Aktifkan untuk {order.invoiceNo}? Pelanggan bisa melihat tahap yang sudah selesai serta foto dan catatan baru. Foto lama tetap internal. Setelah aktif, foto akhir wajib dan link tetap aktif.</p>
+        <p>Aktifkan untuk {order.invoiceNo}? Pelanggan bisa melihat tahap yang sudah selesai serta foto dan catatan baru. Foto lama tetap internal. Setelah aktif, foto akhir wajib dan tautan tetap aktif.</p>
         <div className="flex flex-wrap gap-2">
           <button disabled={busy} onClick={()=>setActivating(false)}>Batal</button>
           <button className="pt-primary flex-1" disabled={busy || !!photo} onClick={activate}>Ya, aktifkan</button>
@@ -173,7 +173,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
           </div>
           {sent && <div role="status" className="pt-sent">
             <figure className="pt-preview"><img src={sent} alt="Foto terkirim"/>
-              <figcaption><CheckCheck size={15}/> {internal?'Hanya untuk tim':'Terlihat di link pelanggan'}</figcaption></figure>
+              <figcaption><CheckCheck size={15}/> {internal?'Hanya untuk tim':'Terlihat di tautan pelanggan'}</figcaption></figure>
             <div className="flex items-center gap-2 mt-3"><CircleCheck size={17}/> Tahap {stage} masih berlangsung.</div>
           </div>}
           <ProductionPhoto stage={stage} photo={photo} onChange={selectPhoto} busy={busy} setBusy={setBusy}/>

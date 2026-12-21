@@ -11,7 +11,7 @@ import { drawTrackingFooter, trackingFooterHeight } from '../utils/invoiceTracki
 import Logo from './Logo'
 
 const PAYMENT_LABEL = {
-  cash: 'Cash', transfer: 'Bank Transfer', qris: 'QRIS', hutang: 'Hutang / Tempo',
+  cash: 'Tunai', transfer: 'Transfer Bank', qris: 'QRIS', hutang: 'Hutang / Tempo',
 }
 
 export default function Invoice({ transaction: t, onClose, storeInfo, background = false, onShareAction }) {
@@ -29,6 +29,9 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   const printRef = useRef(null)
   const [downloading, setDownloading] = useState(false)
   const status = STATUS_MAP[t.status]
+  const statusLabel = t.status === 'pending' ? 'Belum lunas' : status?.label || t.status
+  const tagline = /^customize your product here[.!]?$/i.test(STORE_INFO.tagline?.trim())
+    ? 'Buat produk sesuai keinginan Anda' : STORE_INFO.tagline
   const isHutang = t.paymentMethod === 'hutang' || (t.remaining || 0) > 0
 
   // ─── Preview responsif (auto-scale) ───────────────────────────
@@ -102,7 +105,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   /** Render the invoice DOM to a PNG blob — fully captured (no clipping). */
   const renderInvoicePNG = React.useCallback(async (trackingLink = null, active = () => true) => {
     const node = printRef.current
-    if (!node) throw new Error('Invoice belum siap')
+    if (!node) throw new Error('Faktur belum siap')
 
     // Wait for fonts to load before capture (prevents reflow during render).
     // Muat eksplisit semua bobot Open Sans yang dipakai invoice agar PNG tidak
@@ -195,14 +198,14 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   const destination = showCaption ? file.captionUrl(recipient) : null
   const sharing = busy || downloading
   const shareTitle = invoiceShareLabel(showCaption ? 'caption' : mode, file?.link
-    ? 'Bagikan invoice dan progres via WhatsApp' : 'Bagikan invoice via WhatsApp')
+    ? 'Bagikan faktur dan progres lewat WhatsApp' : 'Bagikan faktur lewat WhatsApp')
   const copyText = async part => {
     const ok = await copyToClipboard(part === 'caption' ? file.text : file.link)
     if (!file.job.active) return
     setShareInfo(prev => ({
       ...prev, copied: ok ? part : null, manualCopy: ok ? null : part,
       text: !ok ? 'Pilih lalu salin teks di bawah.'
-        : part === 'caption' ? 'Tempel teks ini di kolom caption foto WhatsApp.' : 'Tautan progres disalin.',
+        : part === 'caption' ? 'Tempel teks ini di kolom keterangan foto WhatsApp.' : 'Tautan progres disalin.',
       kind: ok ? 'success' : 'error',
     }))
   }
@@ -222,7 +225,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
       <!DOCTYPE html>
       <html lang="id" translate="no" class="notranslate"><head>
       <meta charset="UTF-8" /><meta name="google" content="notranslate" />
-      <title>Invoice ${t.invoiceNo}</title>
+      <title>Faktur ${t.invoiceNo}</title>
       <style>
         @import url('https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Bree+Serif&family=Sora:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@500;600;700&family=Open+Sans:wght@400;600;700;800&display=swap');
         * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -242,10 +245,10 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     try {
       const blob = file?.blob || await renderInvoicePNG()
       if (!blob) return
-      downloadFile(`Invoice-${t.invoiceNo}.png`, blob, 'image/png')
+      downloadFile(`Faktur-${t.invoiceNo}.png`, blob, 'image/png')
       setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback, caption: showCaption })
     } catch (err) {
-      setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh invoice.' })
+      setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh faktur.' })
     } finally {
       setDownloading(false)
     }
@@ -279,7 +282,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             </div>
             <div className="min-w-0">
               <div className="font-bold text-sm truncate" style={{ fontFamily: 'Syne', color: 'var(--text-primary)' }}>
-                Preview Invoice
+                Pratinjau Faktur
               </div>
               <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
                 {t.invoiceNo}
@@ -296,12 +299,12 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               }}
               title={shareTitle} aria-label={shareTitle}>
               {!mode || sharing ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
-              <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : showCaption ? 'WA + caption' : 'WhatsApp'}</span>
+              <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : showCaption ? 'WA + teks' : 'WhatsApp'}</span>
             </button>
             <button onClick={handleDownloadPNG} disabled={sharing || !mode}
               className="flex items-center justify-center w-9 h-9 rounded-xl btn-press disabled:opacity-70"
               style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
-              title="Download PNG">
+              title="Unduh PNG">
               <Download size={14} />
             </button>
             <button onClick={handlePrint}
@@ -346,32 +349,32 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             </>}
             <p role="status" style={shareInfo?.kind === 'error' ? { color: '#ff7286' } : undefined}>
               {shareInfo?.text || (showCaption
-                ? 'Tunggu link progres muncul di chat. Tempel gambar sekali (⌘V, Ctrl+V, atau Tempel) agar teks menjadi caption.'
-                : mode === 'native' ? 'Jika teks tidak ikut saat berbagi, gunakan WhatsApp + caption.'
-                : mode === 'clipboard' ? 'Klik WhatsApp lalu tempel gambar di chat sebelum mengirim.'
-                : 'Browser ini hanya dapat membuka pesan WhatsApp dan mengunduh gambar secara terpisah.')}
+                ? 'Tunggu tautan progres muncul di percakapan. Tempel gambar sekali (⌘V, Ctrl+V, atau Tempel) agar teks menjadi keterangan gambar.'
+                : mode === 'native' ? 'Jika teks tidak ikut saat berbagi, gunakan WhatsApp + teks.'
+                : mode === 'clipboard' ? 'Klik WhatsApp lalu tempel gambar di percakapan sebelum mengirim.'
+                : 'Peramban ini hanya dapat membuka pesan WhatsApp dan mengunduh gambar secara terpisah.')}
             </p>
-            {file && !file.link && <p>Invoice ini belum memiliki tautan progres.</p>}
+            {file && !file.link && <p>Faktur ini belum memiliki tautan progres.</p>}
             {file && (shareInfo?.fallback || mode === 'manual' || file.link) &&
               <div className="flex items-center flex-wrap gap-x-4 gap-y-2 pt-2 font-semibold">
                 {file.captionUrl && !showCaption &&
-                  <button className="text-emerald-400" disabled={sharing} onClick={() => setShareInfo({ caption: true })}>WhatsApp + caption</button>}
+                  <button className="text-emerald-400" disabled={sharing} onClick={() => setShareInfo({ caption: true })}>WhatsApp + teks</button>}
                 {showCaption && file.share &&
                   <button disabled={sharing} onClick={() => run('native')}>Bagikan lewat perangkat</button>}
                 {!file.captionUrl && shareInfo?.fallback && file.copyImage && mode === 'native' &&
                   <button disabled={sharing} onClick={() => run('clipboard')}>Salin gambar &amp; buka WhatsApp</button>}
                 {(shareInfo?.fallback || mode === 'manual') && <>
                   {(!showCaption || destination) && <a className="text-emerald-400" href={destination || file.waUrl}
-                    target="_blank" rel="noopener noreferrer">{showCaption ? 'Buka ulang chat' : 'Buka chat WhatsApp'}</a>}
+                    target="_blank" rel="noopener noreferrer">{showCaption ? 'Buka ulang percakapan' : 'Buka percakapan WhatsApp'}</a>}
                   <button disabled={sharing} onClick={handleDownloadPNG}>Unduh gambar</button>
                 </>}
                 {file.link && <button type="button" disabled={sharing} onClick={() => copyText('caption')}>
-                  {shareInfo?.copied === 'caption' ? 'Caption disalin' : 'Salin caption'}</button>}
+                  {shareInfo?.copied === 'caption' ? 'Teks disalin' : 'Salin teks'}</button>}
                 {file.link && <button className="text-violet-300" type="button" disabled={sharing} onClick={() => copyText('link')}>
                   {shareInfo?.copied === 'link' ? 'Tautan disalin' : 'Salin tautan progres'}</button>}
                 {shareInfo?.manualCopy === 'link' && <input aria-label="Tautan progres" readOnly className="w-full"
                   value={file.link} onFocus={event => event.target.select()}/>}
-                {shareInfo?.manualCopy === 'caption' && <textarea aria-label="Caption WhatsApp" readOnly className="w-full"
+                {shareInfo?.manualCopy === 'caption' && <textarea aria-label="Teks WhatsApp" readOnly className="w-full"
                   value={file.text} onFocus={event => event.target.select()}/>}
               </div>}
           </div>
@@ -477,7 +480,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                     {issuerName}
                   </div>
                   <div style={{ fontSize: 12, color: '#6b6b80', marginTop: 3, fontStyle: 'italic' }}>
-                    {STORE_INFO.tagline}
+                    {tagline}
                   </div>
                 </div>
               </div>
@@ -487,7 +490,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                   fontFamily: 'Syne, sans-serif', fontWeight: 800, fontSize: 36,
                   color: '#0a0a0f', letterSpacing: '-0.03em', lineHeight: 1,
                 }}>
-                  INVOICE
+                  FAKTUR
                 </div>
                 <div style={{
                   fontSize: 13, fontWeight: 700, color: '#8b5cf6',
@@ -496,7 +499,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                   #{t.invoiceNo}
                 </div>
                 <div style={{ marginTop: 8 }}>
-                  <StatusBadge label={status?.label || t.status} hex={status?.hex || '#3b82f6'} bg={badgeBg} />
+                  <StatusBadge label={statusLabel} hex={status?.hex || '#3b82f6'} bg={badgeBg} />
                 </div>
               </div>
             </div>
@@ -574,7 +577,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               }}>
                 <span>#</span>
                 <span>Produk</span>
-                <span style={{ textAlign: 'center' }}>Qty</span>
+                <span style={{ textAlign: 'center' }}>Jumlah</span>
                 <span style={{ textAlign: 'right' }}>Harga</span>
                 <span style={{ textAlign: 'right' }}>Subtotal</span>
               </div>
@@ -587,7 +590,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                       ? String(qtyNum)
                       : qtyNum.toFixed(2).replace(/\.?0+$/, '')).replace('.', ',')
                   : String(Math.round(qtyNum))
-                const unitLabel = unit === 'meter' ? 'Meter' : unit === 'yard' ? 'Yard' : 'PCS'
+                const unitLabel = unit === 'meter' ? 'Meter' : unit === 'yard' ? 'yd' : 'Buah'
                 return (
                   <div key={i} style={{
                     display: 'grid',
@@ -653,7 +656,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
                 minWidth: 0,
               }}>
                 <div style={{ ...infoLabel, marginBottom: 10 }}>
-                  Pembayaran via Transfer
+                  Pembayaran lewat transfer
                 </div>
                 <div style={{
                   background: '#0a0a0f',
@@ -899,7 +902,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               letterSpacing: '0.12em',
               textTransform: 'uppercase',
             }}>
-              ✦ Powered by {STORE_INFO.name} ✦
+              ✦ Diterbitkan oleh {issuerName} ✦
             </div>
           </div>
               {file?.link && !background && <TrackingPreview link={file.link} width={INVOICE_W} />}
