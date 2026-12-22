@@ -2,16 +2,12 @@ import React, { useMemo, useState, useEffect, useRef } from 'react'
 import { inactiveFinancialInvoice } from '../lib/invoiceArchive'
 import { getDataClient } from '../lib/supabase'
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, Legend,
-} from 'recharts'
-import {
   TrendingUp, ShoppingBag, Users, Clock, Receipt,
   ArrowUpRight, Star, Zap, ArrowRight, Activity,
   Scale, Wallet, TrendingDown, PackageOpen, Banknote, CreditCard, Smartphone,
   Pencil, Trash2, Check, X, Loader2,
 } from 'lucide-react'
-import { formatRupiah, formatCompact, formatDateTime, timeAgo, STATUS_MAP, roleLabel, toMoney, formatQty, rentSchedule, netProfit, detectPreset } from '../utils/helpers'
+import { formatRupiah, formatDateTime, timeAgo, STATUS_MAP, roleLabel, toMoney, formatQty, rentSchedule, netProfit, detectPreset } from '../utils/helpers'
 import { Badge, ProductImage, RangeChips } from '../components/ui'
 import { getCatLabel, useCategories } from '../hooks/useCategories'
 import DashboardCardDetail from '../components/DashboardCardDetail'
@@ -105,33 +101,19 @@ function StatCard({ icon: Icon, label, value, sub, color = 'accent', trend, dela
   )
 }
 
-const CustomTooltip = ({ active, payload, label }) => {
-  if (!active || !payload?.length) return null
+const RevenueChart = React.lazy(() => import('../components/DashboardCharts').then(m => ({ default: m.RevenueChart })))
+const TransactionChart = React.lazy(() => import('../components/DashboardCharts').then(m => ({ default: m.TransactionChart })))
+const CategoryChart = React.lazy(() => import('../components/DashboardCharts').then(m => ({ default: m.CategoryChart })))
+
+function ChartSlot({ height, children }) {
   return (
-    <div
-      className="rounded-xl p-3 text-xs"
-      style={{
-        background: 'rgba(28, 28, 40, 0.95)',
-        backdropFilter: 'blur(12px)',
-        border: '1px solid var(--border-strong)',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
-      }}
-    >
-      <div
-        className="font-semibold mb-2"
-        style={{ color: 'var(--text-secondary)', fontFamily: 'Syne' }}
-      >
-        {label}
+    <React.Suspense fallback={
+      <div role="status" className="flex items-center justify-center" style={{ height }}>
+        <Loader2 className="animate-spin" size={18} aria-label="Memuat grafik" />
       </div>
-      {payload.map((p, i) => (
-        <div key={i} className="flex items-center gap-2 mb-0.5">
-          <div className="w-2 h-2 rounded-full" style={{ background: p.color || p.payload?.fill }} />
-          <span style={{ color: 'var(--text-primary)' }}>
-            {p.dataKey === 'omzet' ? formatRupiah(p.value) : `${p.value} trx`}
-          </span>
-        </div>
-      ))}
-    </div>
+    }>
+      {children}
+    </React.Suspense>
   )
 }
 
@@ -188,9 +170,8 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
   // Diambil dari RPC acc_dashboard.pengeluaran_total — mencakup pengeluaran
   // harian, belanja bahan, pembelian supplier, cicilan/bayar hutang bank,
   // bayar hutang supplier, gaji, operasional, listrik, internet, sewa, dll.
-  // OPTIMASI EGRESS: bukan realtime. Refresh saat buka dashboard / ganti
-  // tanggal, lalu auto tiap 60 detik HANYA saat tab browser aktif. Tidak
-  // re-fetch tiap ada transaksi (pengeluaran tak bergantung transaksi).
+  // Perubahan transaksi dan revisi invoice langsung memicu efek laporan.
+  // Hindari menaikkan accBump saat mount agar laporan tidak dimuat dua kali.
   const acc = useAccounting()
   const confirm = useConfirm()
   // Omset & jumlah invoice dari RPC acc_dashboard (FULL DB, ikut rentang) —
@@ -198,7 +179,6 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
   // Ini yang membuat Total Omset benar untuk "All Time" & semua preset.
   const [labaReport, setLabaReport] = useState(null)
   const [accBump, setAccBump] = useState(0) // dipicu setelah edit/hapus → refresh card
-  useEffect(() => { setAccBump(value => value + 1) }, [invoiceRevision])
   const accFrom = labaFrom || '2000-01-01'
   const accTo = labaTo || _ymd(new Date())
   const labaState = periodReportState(labaReport, accFrom, accTo)
@@ -244,10 +224,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     if (document.visibilityState === 'visible') start()
     document.addEventListener('visibilitychange', onVis)
     return () => { alive = false; stop(); document.removeEventListener('visibilitychange', onVis) }
-  }, [isOwner, accFrom, accTo, accBump])
-  // Realtime: saat daftar transaksi berubah (tambah/edit/hapus), muat ulang
-  // omset & pengeluaran dari RPC agar angka langsung sinkron tanpa refresh.
-  useEffect(() => { if (isOwner) setAccBump(b => b + 1) }, [transactions])
+  }, [isOwner, accFrom, accTo, accBump, transactions, invoiceRevision])
 
   // ── Card ALL TIME (tidak ikut filter tanggal) ──
   // Pengeluaran All Time pakai FUNGSI YANG SAMA dgn Total Pengeluaran periode
@@ -272,7 +249,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     }
     load()
     return () => { alive = false }
-  }, [isOwner, accBump])
+  }, [isOwner, accBump, transactions, invoiceRevision])
 
   // ── Sewa: beban sewa berjalan dalam periode (amortisasi) ──
   const [rents, setRents] = useState([])
@@ -281,7 +258,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     let alive = true
     acc.listRents().then(r => { if (alive && r.ok) setRents(r.data) })
     return () => { alive = false }
-  }, [isOwner, accBump])
+  }, [isOwner, accBump, transactions, invoiceRevision])
   const rentBeban = useMemo(() => {
     const now = new Date()
     const fromT = labaFrom ? new Date(labaFrom + 'T00:00:00').getTime() : -Infinity
@@ -1376,37 +1353,9 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
                 </span>
               </div>
             </div>
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={stats.chartData} margin={{ left: -8, right: 0, top: 8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="omzetGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#8b5cf6" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
-                <XAxis
-                  dataKey="day"
-                  tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => formatCompact(v)}
-                />
-                <Tooltip content={<CustomTooltip />} cursor={{ stroke: 'rgba(139,92,246,0.2)' }} />
-                <Area
-                  type="monotone"
-                  dataKey="omzet"
-                  stroke="#8b5cf6"
-                  strokeWidth={2.5}
-                  fill="url(#omzetGrad)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <ChartSlot height={220}>
+              <RevenueChart data={stats.chartData} />
+            </ChartSlot>
           </div>
 
           {/* Top Products */}
@@ -1470,31 +1419,9 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
                 Jumlah Transaksi
               </h2>
             </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart data={stats.chartData} margin={{ left: -10, right: 0, top: 8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10d98a" stopOpacity={1} />
-                    <stop offset="100%" stopColor="#10d98a" stopOpacity={0.4} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
-                <XAxis
-                  dataKey="day"
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: 'var(--text-muted)', fontSize: 10 }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.02)' }} />
-                <Bar dataKey="transaksi" fill="url(#barGrad)" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <ChartSlot height={180}>
+              <TransactionChart data={stats.chartData} />
+            </ChartSlot>
           </div>
 
           {/* Pie chart - distribusi kategori (kategori produk asli) */}
@@ -1520,17 +1447,9 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
               </div>
             ) : (
               <>
-                <ResponsiveContainer width="100%" height={180}>
-                  <PieChart>
-                    <Pie data={pieData} cx="50%" cy="50%" innerRadius={40} outerRadius={70} paddingAngle={3} dataKey="value" stroke="none">
-                      {pieData.map((_, i) => (<Cell key={i} fill={COLORS[i % COLORS.length]} />))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{ background: 'rgba(28,28,40,0.95)', border: '1px solid var(--border-strong)', borderRadius: 12, fontSize: 11 }}
-                      formatter={(v) => catMode === 'produk' ? `${v} produk` : `${formatQty(v)} terjual`}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                <ChartSlot height={180}>
+                  <CategoryChart pieData={pieData} catMode={catMode} colors={COLORS} />
+                </ChartSlot>
                 <div className="flex flex-wrap gap-x-3 gap-y-1.5 mt-2 max-h-20 overflow-y-auto">
                   {pieData.map((p, i) => (
                     <div key={p.name} className="flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--text-secondary)', maxWidth: '48%' }}>

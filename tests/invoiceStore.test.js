@@ -19,6 +19,41 @@ async function isolated(run) {
   finally { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key] } }
 }
 
+test('slow transactions do not delay independent startup reads or expose partial totals', async () => isolated(async (store, transport) => {
+  const { outcome, requests, stateWrites, rpcScript } = transport
+  outcome.data = []
+  let finish
+  const pending = new Promise(resolve => { finish = resolve })
+  outcome.tables.transactions = { then: pending.then.bind(pending) }
+  outcome.tables.products = ok([{ id: 'product', price: 12000 }])
+  rpcScript.push(() => ok([{ id: 'product', modal: 5000 }]))
+  const refresh = store.refreshAll()
+  await new Promise(resolve => setImmediate(resolve))
+  const started = requests.map(r => r.table || r.rpc)
+  const early = stateWrites.slice()
+  finish(ok([row]))
+  await refresh
+  for (const source of ['books', 'admin_bank_accounts', 'store_locations', 'store_contacts',
+    'store_bank_accounts', 'admin_invoice_profiles', 'credibook_income', 'pos_product_costs']) {
+    assert.ok(started.includes(source), source)
+  }
+  assert.ok(!early.some(w => w.name === 'transactions' || (w.name === 'loading' && !w.value)))
+  assert.equal(stateWrites.find(w => w.name === 'transactions').value[0].id, invoiceId)
+  assert.equal(stateWrites.filter(w => w.name === 'loading').at(-1).value, false)
+  assert.ok(!stateWrites.some(w => w.name === 'error' && w.value))
+}))
+
+test('switching books while loading discards the entire stale snapshot', async () => isolated(async (store, transport) => {
+  transport.outcome.data = []
+  const pending = store.refreshAll()
+  store.setActiveBook('another-book')
+  await pending
+  const writes = transport.stateWrites.map(w => w.name)
+  for (const name of ['transactions', 'customers', 'products', 'adminInvoiceProfiles', 'books', 'paymentRefreshPending']) {
+    assert.ok(!writes.includes(name), name)
+  }
+}))
+
 test('background read started before confirmed edit cannot overwrite its refreshed invoice', async () => isolated(async (store, transport) => {
   let release
   transport.script.push(new Promise(resolve => { release = resolve }))

@@ -429,58 +429,55 @@ export function useStore(verifiedSession = null) {
     const issued = financialReadEpoch.current
     setLoading(true); setError(null)
     try {
-      const [s, a, p, t, c, d, dp] = await Promise.all([
+      // Only the owner's costs depend on the product list. Start this work
+      // alongside the paginated financial reads, not after the last page.
+      async function readProducts() {
+        const { data, error } = await supabase.from('products').select(PRODUCT_LIGHT_COLS)
+          .order('created_at', { ascending: false }).limit(500)
+        if (error) throw error
+        if (!secureAuthEnabled) return data || []
+        if (!invoiceSessionCurrent() || issued !== financialReadEpoch.current) return []
+        return attachProductCosts(supabase, data || [], currentUser?.role)
+      }
+
+      // Older installations can lack individual invoice tables.
+      async function optionalRows(table, ordered = true) {
+        try {
+          let query = supabase.from(table).select('*').is('deleted_at', null)
+          if (ordered) query = query.order('created_at', { ascending: true })
+          const { data, error } = await query
+          return error ? null : data || []
+        } catch { return null }
+      }
+
+      const [s, a, productRows, t, c, d, dp, cb, books, banks, locations, contacts, storeBanks, profiles] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('admins').select(ADMIN_PROFILE_COLUMNS).order('created_at', { ascending: true }),
-        // PENTING: jangan ambil kolom `image` di sini. Gambar produk lama
-        // tersimpan sebagai base64 besar (bisa MB), dan SELECT * tanpa batas
-        // bikin statement timeout saat boot. Kolom ringan dulu → app cepat
-        // hidup, gambar di-hydrate di latar belakang (lihat bawah).
-        supabase.from('products').select(PRODUCT_LIGHT_COLS).order('created_at', { ascending: false }).limit(500),
-        // Complete collections feed every date/PIC filter and export.
+        readProducts(),
         readBookRows(supabase, 'transactions', activeBookId),
         readBookRows(supabase, 'customers', activeBookId),
         readReceivables(supabase, activeBookId),
-        // Uang masuk (cicilan) — untuk dashboard owner "Total Uang Masuk".
-      readBookRows(supabase, 'debt_payments', activeBookId, 'id, debt_id, invoice_no, amount, payment_method, paid_at, recorded_at, cashier_id, deleted_at', 'paid_at'),
+        readBookRows(supabase, 'debt_payments', activeBookId,
+          'id, debt_id, invoice_no, amount, payment_method, paid_at, recorded_at, cashier_id, deleted_at', 'paid_at'),
+        readBookRows(supabase, 'credibook_income', activeBookId,
+          'id, name, transaction_date, amount, payment_method, note, income_type, book_id', 'transaction_date'),
+        optionalRows('books'),
+        optionalRows('admin_bank_accounts'),
+        optionalRows('store_locations'),
+        optionalRows('store_contacts'),
+        optionalRows('store_bank_accounts'),
+        optionalRows('admin_invoice_profiles', false),
       ])
-      // Daftar book (defensif: jika tabel belum ada / migrasi belum jalan, abaikan).
-      try {
-        const bk = await supabase.from('books').select('*').is('deleted_at', null).order('created_at', { ascending: true })
-        if (!bk.error && mounted.current) setBooks(bk.data || [])
-      } catch { /* tabel books belum ada — fitur Book nonaktif sampai migrasi dijalankan */ }
-      // Rekening bank per admin (defensif: tabel mungkin belum ada).
-      try {
-        const ba = await supabase.from('admin_bank_accounts').select('*').is('deleted_at', null).order('created_at', { ascending: true })
-        if (!ba.error && mounted.current) setAdminBankAccounts(ba.data || [])
-      } catch { /* tabel admin_bank_accounts belum ada — fitur rekening nonaktif sampai migrasi */ }
-      // Master data invoice (defensif: tabel mungkin belum ada).
-      try {
-        const [loc, con, sba, aip] = await Promise.all([
-          supabase.from('store_locations').select('*').is('deleted_at', null).order('created_at', { ascending: true }),
-          supabase.from('store_contacts').select('*').is('deleted_at', null).order('created_at', { ascending: true }),
-          supabase.from('store_bank_accounts').select('*').is('deleted_at', null).order('created_at', { ascending: true }),
-          supabase.from('admin_invoice_profiles').select('*').is('deleted_at', null),
-        ])
-        if (mounted.current) {
-          if (!loc.error) setStoreLocations(loc.data || [])
-          if (!con.error) setStoreContacts(con.data || [])
-          if (!sba.error) setStoreBankAccounts(sba.data || [])
-          if (!aip.error) setAdminInvoiceProfiles(aip.data || [])
-        }
-      } catch { /* tabel master data belum ada — fitur nonaktif sampai migrasi */ }
-      // Pemasukkan Credibook (book-scoped) — masuk Omset di dashboard. Defensif.
-      try {
-        const cb = await readBookRows(supabase, 'credibook_income', activeBookId,
-          'id, name, transaction_date, amount, payment_method, note, income_type, book_id', 'transaction_date')
-        if (!cb.error && mounted.current && issued === financialReadEpoch.current) setCredibookIncome(cb.data || [])
-      } catch { /* optional table; do not block cashier login */ }
-      for (const r of [s, a, p, t, c, d, ...(secureAuthEnabled ? [dp] : [])]) if (r.error) throw r.error
+      for (const r of [s, a, t, c, d, ...(secureAuthEnabled ? [dp] : [])]) if (r.error) throw r.error
       if (secureAuthEnabled && [t, c, d, dp].some(r => !Array.isArray(r.data))) throw new Error('Data keuangan belum lengkap')
-      const productRows = secureAuthEnabled
-        ? await attachProductCosts(supabase, p.data || [], currentUser?.role)
-        : p.data || []
-      if (!mounted.current || issued !== financialReadEpoch.current) return
+      if (!mounted.current || issued !== financialReadEpoch.current || (secureAuthEnabled && !invoiceSessionCurrent())) return
+      if (books) setBooks(books)
+      if (banks) setAdminBankAccounts(banks)
+      if (locations) setStoreLocations(locations)
+      if (contacts) setStoreContacts(contacts)
+      if (storeBanks) setStoreBankAccounts(storeBanks)
+      if (profiles) setAdminInvoiceProfiles(profiles)
+      if (!cb.error) setCredibookIncome(cb.data || [])
       setStoreInfo(settingsFromDB(s.data) || {
         name: 'Skupy Printing', tagline: '', address: '', phone: '', email: '',
         bank: { name: '', number: '', holder: '' },
@@ -522,15 +519,8 @@ export function useStore(verifiedSession = null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookGeneration])
 
+  // refreshAll changes with bookGeneration and already loads all five book collections.
   useEffect(() => { refreshAll() }, [refreshAll])
-
-  // Saat pindah book → muat ulang data penjualan (skip render awal).
-  const bookInit = useRef(true)
-  useEffect(() => {
-    if (bookInit.current) { bookInit.current = false; return }
-    refreshTransactions(); refreshCustomers(); refreshDebts(); refreshDebtPayments(); refreshCredibook()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeBookId])
 
   // Ganti book aktif (null = Semua Book). Persist pilihan.
   const setActiveBook = useCallback((id) => {

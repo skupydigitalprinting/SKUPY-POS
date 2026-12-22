@@ -20,8 +20,8 @@ export default defineConfig({
         //  • bundle awal kecil (cepat di iPhone)
         //  • library yang jarang berubah bisa di-cache browser jangka panjang
         manualChunks: {
-          react: ['react', 'react-dom'],
-          charts: ['recharts'],
+          // Let Rollup separate shared React from the lazy dashboard.
+          // Grouping Recharts with its dependencies pulled it into every entry.
           supabase: ['@supabase/supabase-js'],
           xlsx: ['xlsx'],
           canvas: ['html2canvas'],
