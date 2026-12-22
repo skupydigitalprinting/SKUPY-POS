@@ -90,6 +90,7 @@ export default function Produk({ products, currentUser, addProduct, updateProduc
       unit: p.unit || 'pcs',
       description: p.description || '',
       image: p.image || '',
+      keepProductImage: true,
       isFavorite: !!p.isFavorite,
     })
     setImagePreview(p.image || '')
@@ -115,7 +116,7 @@ export default function Produk({ products, currentUser, addProduct, updateProduc
       const url = await uploadProductImage(blob, form.name || 'produk', dataClient)
       // 3. Simpan URL + preview
       setImagePreview(url)
-      setForm((prev) => ({ ...prev, image: url }))
+      setForm((prev) => ({ ...prev, keepProductImage: false, image: url }))
     } catch (err) {
       // eslint-disable-next-line no-console
       console.error('Upload foto produk gagal', err)
@@ -400,7 +401,7 @@ export default function Produk({ products, currentUser, addProduct, updateProduc
                 <button
                   onClick={() => {
                     setImagePreview('')
-                    setForm((p) => ({ ...p, image: '' }))
+                    setForm((p) => ({ ...p, keepProductImage: false, image: '' }))
                   }}
                   className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center"
                   style={{ background: 'rgba(0,0,0,0.6)', color: '#fff' }}

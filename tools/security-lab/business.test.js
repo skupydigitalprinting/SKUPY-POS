@@ -509,3 +509,39 @@ test('invoice writes reject snapshot isolation that cannot refresh after the ref
   }
   assert.deepEqual((await db.query("SELECT id FROM public.transactions WHERE invoice_no='UNSUPPORTED-ISOLATION'")).rows, [])
 })
+
+test('fast reads preserve row access, scoped totals and original product photos', async t => {
+  const db = await setup(t)
+  await db.exec(`alter table public.transactions add column version bigint default 1;
+    alter table public.debt_payments add column recorded_at timestamptz;
+    insert into public.debt_payments(debt_id,amount,book_id) values ('${debt}',1,'${book}'),('${otherDebt}',1,'${otherBook}');
+    update public.products set image='original' where id='${product}';`)
+  const tables = ['products','admins','transactions','customers','debts','debt_payments','credibook_income']
+  const before = {}
+  for (const name of names) {
+    before[name] = {}
+    for (const table of tables) before[name][table] = await ids(db,name,table)
+  }
+  await db.exec(await read('../../supabase/security-stage2/031_startup.sql'))
+  await db.exec(`insert into pos_security.catalog_thumbnails(product_id, image) values ('${product}','small')`)
+  const summary = (name,bookId=null) => as(db,name,'select public.pos_startup_finance($1) as v',[bookId]).then(r=>r.rows[0].v)
+  for (const name of names) {
+    for (const table of tables) assert.deepEqual(await ids(db,name,table),before[name][table],name + ' / ' + table)
+    const data = await summary(name)
+    for (const table of tables.slice(2)) assert.deepEqual(data[table].map(x=>x.id).sort(),before[name][table])
+    assert.ok(data.transactions.every(row=>!('bank_account_number' in row) && !('customer_phone' in row)))
+    const images = (await as(db,name,'select * from public.pos_catalog_images')).rows
+    assert.deepEqual(images.map(x=>x.image),before[name].products.length ? ['small'] : [])
+  }
+  assert.deepEqual((await summary('owner',book)).transactions.map(x=>x.id),[order])
+  assert.equal((await summary('staff',otherBook)).debts.length,0)
+  await denied(as(db,'empty','select public.pos_startup_finance(null)',[],{},'anon'))
+  await denied(as(db,'staff','delete from pos_security.catalog_thumbnails'))
+  await as(db,'owner',`select public.pos_save_product($1,'{"price":99}')`,[product])
+  assert.equal((await as(db,'owner','select image from public.products')).rows[0].image,'original')
+  assert.equal((await as(db,'owner','select image from public.pos_catalog_images')).rows[0].image,'small')
+  await db.exec("update public.products set image='new'")
+  assert.equal((await as(db,'owner','select image from public.pos_catalog_images')).rows[0].image,'new')
+  await db.exec(`update public.books set is_active=false where id='${book}'`)
+  for (const table of ['transactions','customers','debts','debt_payments']) assert.deepEqual(await ids(db,'staff',table),[])
+})

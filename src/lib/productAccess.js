@@ -1,8 +1,8 @@
 export const PRODUCT_PUBLIC_COLUMNS = 'id,name,category,price,stock,unit,description,created_at'
 
-export async function attachProductCosts(client, rows, role) {
+export async function attachProductCosts(client, rows, role, prefetched) {
   if (role !== 'owner' || !rows.length) return rows
-  const { data, error } = await client.rpc('pos_product_costs')
+  const { data, error } = prefetched ?? await client.rpc('pos_product_costs')
   if (error) throw error
   const costs = new Map((data || []).map(row => [row.id, row.modal]))
   if (rows.some(row => !costs.has(row.id))) throw new Error('Harga modal belum berhasil dimuat lengkap. Silakan muat ulang.')

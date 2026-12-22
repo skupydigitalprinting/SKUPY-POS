@@ -167,3 +167,81 @@ test('recovered FIFO payment releases its customer block only after confirmed st
   const second = await store.payCustomerDebtsFIFO({ customerId: 'customer', amount: 50000 })
   assert.equal(second.ok, true, JSON.stringify(second))
 }))
+
+test('dashboard uses one complete snapshot and no full invoice read until requested', async () => isolated(async (store, api) => {
+  api.outcome.data = []
+  api.rpcScript.push((name, args) => {
+    assert.equal(name, 'pos_startup_finance')
+    assert.equal(args.p_book, null)
+    return ok({ transactions: [row], debts: [], customers: [], debt_payments: [], credibook_income: [] })
+  })
+  api.rpcScript.push(name => {
+    assert.equal(name, 'pos_product_costs')
+    return ok([])
+  })
+  await store.refreshAll({ dashboard: true })
+  assert.equal(api.requests.some(r => r.table === 'transactions'), false)
+  assert.equal(api.stateWrites.find(w => w.name === 'transactions').value[0].summaryOnly, true)
+  assert.equal(api.stateWrites.some(w => w.name === 'error' && w.value), false)
+}))
+
+test('an incomplete startup result never supplies dashboard totals', async () => isolated(async (store, api) => {
+  api.outcome.data = []
+  api.rpcScript.push(() => ok({ transactions: [row], debts: [] }))
+  api.rpcScript.push(name => {
+    assert.equal(name, 'pos_product_costs')
+    return ok([])
+  })
+  await store.refreshAll({ dashboard: true })
+  assert.equal(api.stateWrites.some(w => w.name === 'transactions'), false)
+  assert.ok(api.stateWrites.some(w => w.name === 'error' && w.value))
+}))
+
+test('missing startup function falls back to all pages', async () => isolated(async (store, api) => {
+  api.outcome.data = []
+  api.outcome.tables.transactions = ok([row])
+  api.rpcScript.push(() => ({error:{code:'PGRST202'}}))
+  api.rpcScript.push(name => {
+    assert.equal(name, 'pos_product_costs')
+    return ok([])
+  })
+  await store.refreshAll({ dashboard: true })
+  assert.equal(api.stateWrites.find(w => w.name === 'transactions').value[0].invoiceNo,'TEST')
+  assert.equal(api.requests.some(r=>r.table==='debt_payments'),true)
+}))
+
+test('dashboard previews read the original by ID, full history includes actual item names', async () => {
+  const summary = { id: invoiceId, summaryOnly: true, invoiceNo: 'TEST', items: [] }
+  await storeFixture(true, async (store, api) => {
+    const full = { ...row, items:[{ name: 'Kaos', qty: 1 }], address_snapshot: 'Lokasi asli' }
+    api.outcome.tables.transactions = ok(full)
+    assert.equal(store.needsOrderDetails, true)
+    const preview = await store.getTransactionByInvoice('TEST')
+    assert.equal(preview.addressSnapshot, 'Lokasi asli')
+    assert.equal(preview.items[0].name,'Kaos')
+    assert.deepEqual(api.calls.find(q => q.method === 'eq').args, ['id', invoiceId])
+    api.outcome.tables.transactions = ok([full])
+    await store.loadOrderDetails()
+    const expanded = api.stateWrites.find(w=>w.name==='transactions').value[0]
+    assert.equal(expanded.summaryOnly,undefined)
+    assert.equal(expanded.items[0].name,'Kaos')
+  }, [summary], { observe: true, verifiedSession: session })
+})
+
+test('admin requests just the selected product thumbnails without cost access', async () => {
+  const admin = {...session,user:{...session.user,role:'admin'}}
+  await storeFixture(true, async (store, api) => {
+    api.outcome.data=[]
+    api.rpcScript.push(() => ok({ transactions:[row], customers:[], debts:[], debt_payments:[], credibook_income:[] }))
+    api.outcome.tables.products = ok([{id:'a'}, {id:'b'}])
+    await store.refreshAll({dashboard:true})
+    assert.equal(api.requests.some(q => q.rpc==='pos_product_costs'),false)
+    const products = api.stateWrites.find(w=>w.name==='products').value
+    api.outcome.tables.pos_catalog_images = ok([{id:'a',image:'compressed'}])
+    await store.hydrateProductImages([products[0]], true)
+    assert.deepEqual(api.calls.find(q=>q.method==='in').args,['id',['a']])
+    const next = api.stateWrites.filter(w=>w.name==='products').at(-1).value
+    assert.equal(next[0].image,'compressed')
+    assert.equal(next[1].imageReady,undefined)
+  }, [], { observe:true, verifiedSession:admin })
+})

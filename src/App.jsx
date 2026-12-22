@@ -189,8 +189,6 @@ function ErrorScreen({ error, onRetry }) {
 }
 
 function AppShell({ verifiedSession = null }) {
-  // Default starting page tergantung role — admin/cashier langsung ke Kasir
-  // (Dashboard digated untuk owner saja).
   const store = useStore(verifiedSession)
   const toast = useToast()
   const role = store.currentUser?.role
@@ -248,6 +246,29 @@ function AppShell({ verifiedSession = null }) {
       setActivePageRaw('kasir')
     }
   }, [canSeeDashboard, activePage])
+
+  const verified = Boolean(verifiedSession)
+  // Load page code alongside the verified session's data, never before login.
+  useEffect(() => {
+    if (!verified) return
+    if (activePage === 'dashboard') import('./pages/Dashboard').catch(() => {})
+    if (activePage === 'kasir') import('./pages/Kasir').catch(() => {})
+  }, [activePage, verified])
+
+  const waitingForDetails = store.needsOrderDetails &&
+    ['order', 'production', 'customers', 'piutang', 'accounting'].includes(activePage)
+  useEffect(() => {
+    if (waitingForDetails && !store.loading && !store.error) store.loadOrderDetails()
+  }, [waitingForDetails, store.loading, store.error, store.loadOrderDetails])
+
+  // Reuse hydrated thumbnails in memory until a refresh or session change.
+  useEffect(() => {
+    if (!verified || store.loading || store.error) return
+    const onlyTop = activePage === 'dashboard'
+    const wanted = onlyTop ? new Set(store.stats.topProducts.map(p => p.id)) : null
+    const missing = store.products.filter(p => !p.imageReady && !p.image && (!wanted || wanted.has(p.id)))
+    if (missing.length) store.hydrateProductImages(missing, onlyTop)
+  }, [activePage, store.loading, store.error, store.products, store.stats.topProducts, store.hydrateProductImages, verified])
 
   if (store.loading) return <LoadingSplash />
   if (store.error) return <ErrorScreen error={store.error} onRetry={store.paymentRefreshPending ? store.paymentWorkflow.refresh : store.refreshAll} />
@@ -439,7 +460,7 @@ function AppShell({ verifiedSession = null }) {
           // Only owner can open Settings via header chip
           onOpenSettings={isOwner ? () => setSettingsOpen(true) : undefined}
           onLogout={store.logout}
-          onRefresh={store.refreshAll}
+          onRefresh={() => store.refreshAll({ dashboard: activePage === 'dashboard' })}
           books={store.books}
           activeBookId={store.activeBookId}
           onSelectBook={store.setActiveBook}
@@ -462,7 +483,7 @@ function AppShell({ verifiedSession = null }) {
             title={`Halaman ${activePage} gagal dimuat`}
           >
             <Suspense fallback={<PageLoader />}>
-              {pages[activePage]}
+              {waitingForDetails ? <PageLoader /> : pages[activePage]}
             </Suspense>
           </ErrorBoundary>
         </div>

@@ -418,6 +418,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     const todayDate = _ymd(today)
     const monthDate = _ymd(new Date(today.getFullYear(), today.getMonth(), 1))
 
+    const orderById = new Map(transactions.map(t => [t.id, t]))
     return admins.map(admin => {
       // Hanya transaksi valid (bukan 'dibatalkan'); nota terhapus sudah lenyap dari data.
       const own = (transactions || []).filter(t => t.cashierId === admin.id && !inactiveFinancialInvoice(t))
@@ -429,7 +430,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
         .filter(t => inReportPeriod(t.date, monthDate, todayDate))
         .reduce((s, t) => s + (+t.total || 0), 0)
       const ownDebts = (debts || []).filter(d => {
-        const linked = (transactions || []).find(t => t.id === d.transactionId)
+        const linked = orderById.get(d.transactionId)
         return linked && linked.cashierId === admin.id
       })
       const debtCreated = ownDebts.reduce((s, d) => s + (+d.totalDebt || 0), 0)
@@ -633,7 +634,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
     ? [...rows, { id: 'rent-amort', kind: 'rent_amort', source: 'Sewa (amortisasi)', category: 'Beban Sewa', party: '', ref: '', method: '', amount: Math.round(beban), date: new Date().toISOString(), note: 'Beban sewa berjalan (amortisasi), bukan pembayaran penuh' }]
     : rows)
   const pengRowsP = withRentAmort(pengRows, rentBeban)
-  const pengTableJsx = renderPengTable(pengRowsP, pengLoading)
+  const pengTableJsx = pengModal && renderPengTable(pengRowsP, pengLoading)
 
   // Rincian Omset (transaksi valid) — edit/hapus via props store.
   const renderOmsetTable = (rows) => (
@@ -654,15 +655,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
         })}
       </div>
   )
-  // Omset PERIODE (ikut labaFrom/labaTo) vs Omset SEMUA WAKTU.
-  const omsetRows = (transactions || []).filter(t => {
-    if (inactiveFinancialInvoice(t)) return false
-    if (labaFrom && new Date(t.date).getTime() < new Date(labaFrom + 'T00:00:00').getTime()) return false
-    if (labaTo && new Date(t.date).getTime() > new Date(labaTo + 'T23:59:59').getTime()) return false
-    return true
-  })
   const omsetRowsAll = validTx
-  const omsetTableJsx = renderOmsetTable(omsetRows)
   // Laba Bersih SEMUA WAKTU (modal Rincian Laba Bersih).
   const labaAllOmset = allTime ? allTime.omset : omsetRowsAll.reduce((s, t) => s + toMoney(t.total), 0)
   // Pengeluaran All Time = outflow non-sewa + BEBAN SEWA semua waktu (amortisasi).
@@ -1613,7 +1606,7 @@ export default function Dashboard({ stats, transactions, products = [], debts = 
             <button key={k} onClick={() => setLabaTab(k)} className="flex-1 py-2 rounded-lg text-xs font-semibold" style={{ background: labaTab === k ? 'linear-gradient(135deg, var(--accent), #6366f1)' : 'var(--bg-elevated)', color: labaTab === k ? '#fff' : 'var(--text-secondary)', fontFamily: 'Syne' }}>{label}</button>
           ))}
         </div>
-        {labaTab === 'omset' ? renderOmsetTable(omsetRowsAll) : renderPengTable(withRentAmort(pengRowsAll, rentBebanAllTime), pengLoadingAll)}
+        {labaModal && (labaTab === 'omset' ? renderOmsetTable(omsetRowsAll) : renderPengTable(withRentAmort(pengRowsAll, rentBebanAllTime), pengLoadingAll))}
       </Modal>
     </div>
   )

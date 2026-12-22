@@ -1,3 +1,4 @@
+import { startupFinance } from '../lib/startupFinance'
 import { readReceivables, readReceivablePayments } from '../lib/receivableReads'
 import { readBookRows } from '../lib/completeReads'
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
@@ -395,11 +396,10 @@ export function useStore(verifiedSession = null) {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
 
   // ─── refreshAll: initial load + manual refresh ────────────────────
-  // Fetch filter sources completely in small pages before publishing totals.
+  // Publish only after a complete snapshot or all fallback pages arrive.
   // Kolom produk ringan (TANPA `image`) untuk query cepat anti-timeout.
-  // Tidak menyertakan is_favorite di sini supaya load awal TIDAK gagal bila
-  // migrasi belum dijalankan. Favorit di-merge terpisah (resilient) setelahnya.
-  const PRODUCT_LIGHT_COLS = secureAuthEnabled ? PRODUCT_PUBLIC_COLUMNS : 'id,name,category,price,modal,stock,unit,description,created_at'
+  // Server lama dapat belum memiliki is_favorite.
+  const PRODUCT_LIGHT_COLS = secureAuthEnabled ? PRODUCT_PUBLIC_COLUMNS + ',is_favorite' : 'id,name,category,price,modal,stock,unit,description,created_at'
   // Ambil flag favorit terpisah & gabungkan ke state produk. Aman bila kolom
   // is_favorite belum ada (error diabaikan).
   const mergeFavorites = useCallback(async () => {
@@ -413,31 +413,50 @@ export function useStore(verifiedSession = null) {
 
   // Ambil gambar produk di latar belakang & gabungkan ke state.
   // Best-effort: kalau gagal/timeout, gambar tetap pakai fallback.
-  const hydrateProductImages = useCallback(async () => {
+  const hydrateProductImages = useCallback(async (rows, onlyTop = false) => {
+    const issued = financialReadEpoch.current
     try {
-      const { data, error: e } = await supabase
-        .from('products').select('id,image')
-        .order('created_at', { ascending: false }).limit(500)
-      if (e || !data || !mounted.current) return
-      const map = new Map(data.map(r => [r.id, r.image || '']))
-      setProducts(prev => prev.map(x => (map.has(x.id) ? { ...x, image: map.get(x.id) } : x)))
+      if (!rows.length) return
+      const images = table => {
+        const query = supabase.from(table).select('id,image')
+          .order('created_at', { ascending: false }).limit(500)
+        return onlyTop ? query.in('id', rows.map(p => p.id)) : query
+      }
+      let result = await images(secureAuthEnabled ? 'pos_catalog_images' : 'products')
+      if (['42P01', 'PGRST205'].includes(result.error?.code)) result = await images('products')
+      if (result.error || !result.data || !mounted.current || issued !== financialReadEpoch.current ||
+          (secureAuthEnabled && !invoiceSessionCurrent())) return
+      const map = new Map(result.data.map(r => [r.id, r.image || '']))
+      const initial = new Map(rows.map(p => [p.id, p]))
+      setProducts(prev => {
+        let changed = false
+        const next = prev.map(x => {
+          if (!initial.has(x.id) || (secureAuthEnabled && initial.get(x.id) !== x)) return x
+          changed = true
+          return { ...x, image: map.get(x.id) ?? x.image, imageReady: true }
+        })
+        return changed ? next : prev
+      })
     } catch { /* abaikan — biarkan gambar fallback */ }
   }, [])
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async ({ dashboard = false } = {}) => {
     if (secureAuthEnabled && (!invoiceSessionCurrent() || invoiceBook.current.generation !== bookGeneration)) return
-    const issued = financialReadEpoch.current
+    const issued = ++financialReadEpoch.current
     setLoading(true); setError(null)
     try {
-      // Only the owner's costs depend on the product list. Start this work
-      // alongside the paginated financial reads, not after the last page.
+      // The owner-only cost RPC accepts no IDs. Fetch alongside the public
+      // columns, then verify that every product has a cost before publishing.
       async function readProducts() {
-        const { data, error } = await supabase.from('products').select(PRODUCT_LIGHT_COLS)
-          .order('created_at', { ascending: false }).limit(500)
+        const [{ data, error }, costs] = await Promise.all([
+          supabase.from('products').select(PRODUCT_LIGHT_COLS)
+            .order('created_at', { ascending: false }).limit(500),
+          secureAuthEnabled && currentUser?.role === 'owner' ? supabase.rpc('pos_product_costs') : null,
+        ])
         if (error) throw error
         if (!secureAuthEnabled) return data || []
         if (!invoiceSessionCurrent() || issued !== financialReadEpoch.current) return []
-        return attachProductCosts(supabase, data || [], currentUser?.role)
+        return attachProductCosts(supabase, data || [], currentUser?.role, costs)
       }
 
       // Older installations can lack individual invoice tables.
@@ -450,17 +469,12 @@ export function useStore(verifiedSession = null) {
         } catch { return null }
       }
 
-      const [s, a, productRows, t, c, d, dp, cb, books, banks, locations, contacts, storeBanks, profiles] = await Promise.all([
+      const [[t, c, d, dp, cb], s, a, productRows, books, banks, locations, contacts, storeBanks, profiles] = await Promise.all([
+        startupFinance(supabase, activeBookId, dashboard && secureAuthEnabled &&
+          ['owner', 'admin'].includes(currentUser?.role)),
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('admins').select(ADMIN_PROFILE_COLUMNS).order('created_at', { ascending: true }),
         readProducts(),
-        readBookRows(supabase, 'transactions', activeBookId),
-        readBookRows(supabase, 'customers', activeBookId),
-        readReceivables(supabase, activeBookId),
-        readBookRows(supabase, 'debt_payments', activeBookId,
-          'id, debt_id, invoice_no, amount, payment_method, paid_at, recorded_at, cashier_id, deleted_at', 'paid_at'),
-        readBookRows(supabase, 'credibook_income', activeBookId,
-          'id, name, transaction_date, amount, payment_method, note, income_type, book_id', 'transaction_date'),
         optionalRows('books'),
         optionalRows('admin_bank_accounts'),
         optionalRows('store_locations'),
@@ -491,11 +505,11 @@ export function useStore(verifiedSession = null) {
         clearSession()
         if (mounted.current) setCurrentUser(null)
       }
-      setProducts(productRows.map(productFromDB))
-      mergeFavorites()  // gabungkan flag favorit (resilient, non-blocking)
-      // Hydrate gambar di latar belakang — tidak memblok tampilan awal.
-      hydrateProductImages()
-      const trxList = (t.data || []).map(trxFromDB)
+      const catalog = productRows.map(productFromDB)
+      setProducts(catalog)
+      if (!secureAuthEnabled) { mergeFavorites(); hydrateProductImages(catalog) }
+      const trxList = (t.data || []).map(row => t.summaryOnly
+        ? { ...trxFromDB(row), summaryOnly: true } : trxFromDB(row))
       setTransactions(trxList)
       setCustomers((c.data || []).map(customerFromDB).filter(x => !x.deletedAt))
       setDebts((d.data || []).map(debtFromDB))
@@ -520,7 +534,20 @@ export function useStore(verifiedSession = null) {
   }, [bookGeneration])
 
   // refreshAll changes with bookGeneration and already loads all five book collections.
-  useEffect(() => { refreshAll() }, [refreshAll])
+  useEffect(() => { refreshAll({ dashboard: bookGeneration === 0 }) }, [refreshAll, bookGeneration])
+
+  const needsOrderDetails = transactions.some(t => t.summaryOnly)
+  const loadOrderDetails = useCallback(async () => {
+    const issued = financialReadEpoch.current
+    const result = await readBookRows(supabase, 'transactions', activeBookId)
+    if (!invoiceSessionCurrent() || invoiceBook.current.generation !== bookGeneration ||
+        issued !== financialReadEpoch.current) return
+    if (result.error || !Array.isArray(result.data)) {
+      setError('Detail transaksi belum lengkap. Muat ulang untuk melanjutkan.')
+      return
+    }
+    setTransactions(result.data.map(trxFromDB))
+  }, [bookGeneration, activeBookId, supabase])
 
   // Ganti book aktif (null = Semua Book). Persist pilihan.
   const setActiveBook = useCallback((id) => {
@@ -687,9 +714,10 @@ export function useStore(verifiedSession = null) {
   const getTransactionByInvoice = useCallback(async (invoiceNo) => {
     if (!invoiceNo) return null
     const local = transactions.find(t => t.invoiceNo === invoiceNo)
-    if (local) return local
+    if (local && !local.summaryOnly) return local
     try {
-      const { data } = await supabase.from('transactions').select('*').eq('invoice_no', invoiceNo).is('deleted_at', null).maybeSingle()
+      const { data } = await supabase.from('transactions').select('*')
+        .eq(local ? 'id' : 'invoice_no', local ? local.id : invoiceNo).is('deleted_at', null).maybeSingle()
       return data ? trxFromDB(data) : null
     } catch { return null }
   }, [transactions])
@@ -1462,6 +1490,8 @@ export function useStore(verifiedSession = null) {
   const updateProduct = useCallback(async (id, data) => wrap(async () => {
     const payload = productToDB(data)
     if (secureAuthEnabled) {
+      // A thumbnail must never replace the original on a price/name edit.
+      if (data.keepProductImage) delete payload.image
       const row = await saveSecureProduct(supabase, id, payload, currentUser?.role)
       if (mounted.current) setProducts(prev => prev.map(p => p.id === id ? productFromDB(row) : p))
       return { ok: true }
@@ -2428,9 +2458,11 @@ export function useStore(verifiedSession = null) {
       }
     })
 
+    const byProduct = new Map(products.map(p => [p.id, p]))
+    const byCustomer = new Map(customers.map(c => [c.id, c]))
     const categoryRevenue = {}
     orders.forEach(t => t.items.forEach(item => {
-      const p = products.find(x => x.id === item.productId)
+      const p = byProduct.get(item.productId)
       if (!p) return
       categoryRevenue[p.category] = (categoryRevenue[p.category] || 0) + (item.qty * item.price)
     }))
@@ -2443,7 +2475,7 @@ export function useStore(verifiedSession = null) {
     const topDebtors = (() => {
       const map = new Map()
       activeDebts.forEach(d => {
-        const c = customers.find(x => x.id === d.customerId)
+        const c = byCustomer.get(d.customerId)
         if (!c) return
         const cur = map.get(c.id) || { ...c, count: 0, totalRemaining: 0 }
         cur.count += 1
@@ -2458,7 +2490,7 @@ export function useStore(verifiedSession = null) {
       const map = new Map()
       orders.forEach(t => {
         if (!t.customerId) return
-        const c = customers.find(x => x.id === t.customerId)
+        const c = byCustomer.get(t.customerId)
         if (!c) return
         const cur = map.get(c.id) || { ...c, orderCount: 0, totalSpent: 0 }
         cur.orderCount += 1
@@ -2481,7 +2513,7 @@ export function useStore(verifiedSession = null) {
   }, [transactions, products, customers, listedDebts, credibookIncome])
 
   return {
-    loading, busy, error,
+    loading, busy, error, needsOrderDetails, loadOrderDetails, hydrateProductImages,
     products, transactions, storeInfo, stats,
     admins, currentUser, customers, debts: listedDebts, debtPayments,
     books, activeBookId, defaultBookId, setActiveBook, addBook, updateBook,
