@@ -127,7 +127,7 @@ export default function Workshop({user,logout}) {
                 <div className="flex justify-between"><small>{job.invoiceNo}</small><b>{modes[job.mode]}</b></div>
                 <DeadlineBadge value={job.deadline} now={now}/>
                 <h3>{job.customer || 'Umum'}</h3>
-                <BriefPreview brief={job.brief}/>
+                <BriefPreview worker brief={job.brief}/>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
                 <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage} · Foto {job.shared===false?'opsional':'wajib'}</span>

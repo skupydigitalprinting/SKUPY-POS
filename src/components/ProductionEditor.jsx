@@ -147,7 +147,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       <b className="min-w-0 break-words">{order.invoiceNo} · {order.customer}</b></div>
     {!current?.mode && <ModePicker value={mode} disabled={busy} onChange={setMode}/>}
     {job.mode && <Progress job={job}/>}
-    <ProductionBrief key={order.id} orderId={order.id} worker={worker} busy={busy}/>
+    <ProductionBrief key={[order.id,designer?.id,index].join("-")} orderId={order.id} worker={worker} busy={busy}/>
     {internal && <section className="pt-panel space-y-2">
       <h3>Progres internal · Foto opsional</h3>
       <p>Foto dan catatan hanya dapat dilihat tim.</p>

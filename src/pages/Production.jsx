@@ -1,6 +1,6 @@
 import { BriefPreview } from '../components/ProductionBrief'
-import React, { useEffect, useState } from 'react'
-import { Search } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { CheckCheck, Search, X } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { modes, stages, productionStatus as status } from '../utils/productionStages'
 
@@ -14,6 +14,18 @@ import { DesignReport } from '../components/DesignTeam'
 export default function Production({transactions,verified,owner,manager,bookId}) {
   const now=useClock()
   const [briefs,setBriefs] = useState({})
+  const previousBriefs=useRef({})
+  const [confirmed,setConfirmed]=useState([])
+  useEffect(()=>{
+    const previous=previousBriefs.current
+    previousBriefs.current=briefs
+    const changed=Object.keys(briefs).filter(id=>{
+      const before=previous[id]?.designRead
+      const after=briefs[id].designRead
+      return before && after?.state==='read' && after.at!==before.at
+    })
+    setConfirmed(changed)
+  },[briefs])
   const [deadlines,setDeadlines] = useState({})
   const [urgency,setUrgency] = useState('')
   const [jobs,setJobs] = useState({})
@@ -54,6 +66,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
     return ()=>{ active=false; clearTimeout(timer) }
   },[ids,verified,selected,refresh])
   const order = orders.find(t=>t.id===selected)
+  const confirmations=orders.filter(t=>confirmed.includes(t.id) && briefs[t.id]?.designRead?.state==='read')
   const needsDesigner = t=>status(jobs[t.id])==='Desain' && !designers[t.id]
   const unassigned = state==='ready' ? orders.filter(needsDesigner).length : 0
   const priority = t=>deadlineStatus(deadlines[t.id],now,status(jobs[t.id])==='Tuntas')
@@ -76,6 +89,14 @@ export default function Production({transactions,verified,owner,manager,bookId})
         onAssigned={person=>setDesigners(prev=>({...prev,[order.id]:person}))}
         saved={job=>setJobs({...jobs,[order.id]:job})} back={()=>select(null)}/> :
       <div className="max-w-6xl mx-auto space-y-4">
+        {state==='ready' && confirmations.length>0 &&
+          <div className="pt-panel flex items-center gap-2 text-emerald-300" role="status">
+            <CheckCheck size={18}/>
+            <span className="flex-1">{confirmations.length===1
+              ? briefs[confirmations[0].id].designRead.name+' sudah membaca instruksi '+confirmations[0].invoiceNo
+              : 'PIC Desain sudah membaca instruksi untuk '+confirmations.length+' pesanan.'}</span>
+            <button aria-label="Tutup pemberitahuan" onClick={()=>setConfirmed([])}><X size={16}/></button>
+          </div>}
         {owner && <Team onChanged={()=>reload(v=>v+1)}/>}
         {manager && <DesignReport bookId={bookId} revision={refresh}/>}
         {unassigned>0 && <button className="w-full text-amber-300" onClick={()=>{search(''); setUrgency(''); filter('unassigned')}}>

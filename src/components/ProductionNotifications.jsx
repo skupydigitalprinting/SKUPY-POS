@@ -105,7 +105,7 @@ export function ProductionNotifications() {
       {enabled ? <BellRing size={17} className="text-emerald-400"/> : <Bell size={17} className="text-violet-400"/>}
       {enabled?'Notifikasi aktif di HP ini':'Notifikasi HP'}
     </div>
-    <p>{help || 'Tugas masuk dan pengingat deadline untuk divisi saya. Keluar dari akun akan menghentikan notifikasi.'}</p>
+    <p>{help || 'Tugas masuk, instruksi admin untuk PIC Desain, dan pengingat deadline. Keluar dari akun akan menghentikan notifikasi.'}</p>
     {!help && (ready ? enabled ? <div className="flex gap-2 flex-wrap">
       <button disabled={busy} onClick={()=>act('test')}>Kirim tes</button>
       <button disabled={busy} onClick={()=>act('disable')}>Nonaktifkan</button>

@@ -12,7 +12,7 @@ async function prepare(t) {
   const install = ()=>ctx.install('032_production_briefs')
   const read = (oid,actor='cashier',known=null,role)=>ctx.run('production_read_brief($1,$2)',[oid,known],actor,role)
   const save = (oid,rev,body,actor='owner')=>ctx.run('production_save_brief($1,$2,$3)',[oid,rev,body],actor)
-  return {...ctx,install,read,save}
+  return {...ctx,install,read,save,installReads:()=>ctx.install('033_design_brief_reads')}
 }
 
 test('checkout, retries and edits isolate the brief from the invoice and every public response',async t=>{
@@ -89,4 +89,92 @@ test('bad brief rolls back the sale and malformed edits keep the previous instru
   }
   assert.ok((await checkout(821,request)).result.id)
   assert.deepEqual((await read(r.id)).brief,brief)
+})
+
+test('only the assigned designer can acknowledge the current brief, without changing tracking or production',async t=>{
+  const {db,install,installReads,checkout,read,save,start,run,link,track}=await prepare(t)
+  await install()
+  await installReads()
+  const r=(await checkout(832,request)).result
+  const {token}=await link(r)
+  const overview=async()=> (await run('production_overview($1)',[[r.id]])).briefs[r.id].designRead
+  const ack=(stamp,rev=1,actor='foreign',role='authenticated')=>run('production_ack_brief($1,$2,$3)',[r.id,rev,stamp],actor,role)
+  assert.equal((await overview()).state,'waiting')
+  await assert.rejects(ack((await overview()).assignedAt))
+  await start(r.id,'jersey')
+  const before=await track(token)
+  const {assignedAt}=await overview()
+  const queue=async()=> (await run('production_queue()',[],'foreign')).jobs[0].brief.designRead
+  assert.equal((await queue()).state,'unread')
+  assert.equal((await read(r.id,'foreign')).designRead.state,'unread')
+  assert.equal((await read(r.id,'owner',1)).designRead.state,'unread')
+  for(const actor of ['owner','cashier']) await assert.rejects(ack(assignedAt,1,actor))
+  await assert.rejects(ack(assignedAt,1,'foreign','anon'))
+  await assert.rejects(ack(null))
+  await assert.rejects(run('(select count(*) from pos_security.design_brief_reads)'))
+  const status=await ack(assignedAt)
+  assert.equal(status.state,'read')
+  assert.ok(status.name && Date.parse(status.at))
+  assert.deepEqual(await ack(assignedAt),status)
+  assert.deepEqual(await overview(),status)
+  assert.deepEqual(await queue(),status)
+  assert.deepEqual(await read(r.id,'cashier',1),{unchanged:true,designRead:status})
+  assert.deepEqual(await track(token),before)
+  assert.equal(await save(r.id,1,brief),1)
+  assert.deepEqual(await overview(),status)
+  await save(r.id,1,{po:'',note:'',photos:[jpeg]})
+  await assert.rejects(ack(assignedAt),{code:'40001'})
+  assert.equal((await overview()).state,'unread')
+  await ack(assignedAt,2)
+  await start(r.id,'jersey',jpeg,1)
+  assert.equal((await overview()).state,'read')
+  await assert.rejects(ack(assignedAt,2))
+  await db.query("update pos_security.production_staff set division='Cetak' where admin_id=$1",[actors.foreign.admin])
+  assert.equal((await read(r.id,'foreign')).designRead,undefined)
+  await assert.rejects(ack(assignedAt,2))
+  await save(r.id,2,{...brief,note:'later'})
+  assert.equal((await overview()).state,'closed')
+})
+
+test('private work notifies only the active PIC for the latest unread version and resets on reassignment',async t=>{
+  const {db,install,installReads,checkout,save,read,run}=await prepare(t)
+  await install()
+  await installReads()
+  const first=actors.foreign.admin,second=actors.inactive.admin
+  await db.exec(`update pos_security.user_access set active=true where admin_id='${second}';
+    insert into admin_book_access(admin_id,book_id) select '${second}',book_id from admin_book_access where admin_id='${first}';
+    insert into pos_security.production_staff values ('${second}','Desain')`)
+  await run('pos_staff_login($1,$2,false)',[actors.inactive.auth,actors.inactive.session],'inactive','service_role')
+  for(const actor of ['foreign','inactive']) await run("production_device($1,'enable')",[
+    {endpoint:'https://fcm.googleapis.com/send/'+actor,keys:{auth:'a'.repeat(22),p256dh:'b'.repeat(87)}}],actor)
+  const pending=async()=> (await db.query('select kind,admin_id,event_key from pos_security.push_pending')).rows
+  const r=(await checkout(833,{...request,shareProgress:false,designerId:undefined,productionDeadline:undefined})).result
+  await run("production_save_internal($1,'jersey',0,null,'',null,null,null)",[r.id])
+  const state=async()=> (await read(r.id)).designRead
+  assert.equal((await state()).state,'unassigned')
+  assert.deepEqual(await pending(),[])
+  const assign=(next,old)=>run('production_set_designer($1,$2,$3)',[r.id,next,old],'owner')
+  await assign(first,null)
+  const stamp=(await state()).assignedAt
+  assert.deepEqual((await pending()).map(p=>[p.kind,p.admin_id]),[['brief',first]])
+  await db.exec('insert into pos_security.push_deliveries(device_id,event_key,sent_at) select device_id,event_key,now() from pos_security.push_pending')
+  assert.deepEqual(await pending(),[])
+  await save(r.id,1,{...brief,note:'edit'})
+  assert.equal((await pending())[0].kind,'brief')
+  const ack=()=>run('production_ack_brief($1,2,$2)',[r.id,stamp],'foreign')
+  await ack()
+  assert.deepEqual(await pending(),[])
+  await assign(second,first)
+  await assert.rejects(ack())
+  assert.equal((await state()).state,'unread')
+  assert.deepEqual((await pending()).map(p=>p.admin_id),[second])
+  await assign(first,second)
+  await assert.rejects(ack(),{code:'40001'})
+  assert.equal((await state()).state,'unread')
+  await save(r.id,2,{po:'',note:'',photos:[]})
+  assert.equal((await state()),null)
+  assert.ok(!(await pending()).some(p=>p.kind==='brief'))
+  await save(r.id,3,brief)
+  await db.query('delete from auth.sessions where user_id=$1',[actors.foreign.auth])
+  assert.deepEqual(await pending(),[])
 })

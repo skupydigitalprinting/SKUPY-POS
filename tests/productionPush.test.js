@@ -49,3 +49,13 @@ test('actual push library can prepare a notification without contacting a phone'
     (...args)=>{const request=generateRequestDetails(...args);assert.ok(request.body.length>0)})
   assert.equal(result.status,'sent')
 })
+
+test('design notification prompts confirmation without disclosing instructions',async()=>{
+  let payload
+  await deliver({stage:'Desain',kind:'brief',order:'job',note:'secret',po:'secret',
+    subscription:{endpoint:'https://web.push.apple.com/test'}},{},async (_,body)=>{payload=JSON.parse(body)})
+  assert.match(payload.title,/instruksi admin/i)
+  assert.match(payload.body,/baca/i)
+  assert.doesNotMatch(JSON.stringify(payload),/secret|undefined/)
+  assert.notEqual(payload.tag,'produksi-job')
+})

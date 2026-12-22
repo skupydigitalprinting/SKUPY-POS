@@ -9,17 +9,18 @@ export function validEndpoint(endpoint) {
   } catch { return false }
 }
 
-const labels = { test:'Notifikasi aktif', new:'Tugas produksi', day:'Deadline dalam 24 jam',
+const labels = { brief:'Ada instruksi admin', test:'Notifikasi aktif', new:'Tugas produksi', day:'Deadline dalam 24 jam',
   soon:'Deadline dalam 2 jam', late:'Deadline terlewat' }
 
 export async function deliver(job, keys, send = webpush.sendNotification) {
   const receipt = { id: job.id, attempt: job.attempt }
   if (!validEndpoint(job.subscription?.endpoint)) return { ...receipt, status:'expired' }
   const deadline = job.deadline && job.deadline.split('T')
-  const body = job.kind === 'test' ? 'HP ini siap menerima notifikasi produksi.' : deadline
+  const body = job.kind === 'brief' ? 'Buka tugas dan konfirmasi setelah membaca instruksi terbaru.'
+    : job.kind === 'test' ? 'HP ini siap menerima notifikasi produksi.' : deadline
     ? 'Target ' + deadline[0].split('-').reverse().join('/') + ' · ' + deadline[1] + ' WIB'
     : 'Buka antrean untuk melihat pekerjaan.'
-  const payload = { title:job.stage + ' · ' + labels[job.kind], body, tag:'produksi-' + (job.order || 'test') }
+  const payload = { title:job.stage + ' · ' + labels[job.kind], body, tag:(job.kind === 'brief' ? 'instruksi-' : 'produksi-') + (job.order || 'test') }
   try {
     await send(job.subscription, JSON.stringify(payload), {
       vapidDetails:{ subject:'https://pos.skupy.id', ...keys }, TTL:300, timeout:5000,

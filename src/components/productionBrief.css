@@ -30,3 +30,12 @@
 .brief-dialog {margin:auto;padding:18px;width:min(94vw,620px);max-height:90dvh;overflow:auto;border:1px solid var(--border-strong);border-radius:20px;background:var(--bg-card);color:var(--text-primary)}
 .brief-dialog::backdrop {background:#05040cce;backdrop-filter:blur(5px)}
 .brief-full {margin-top:12px;width:100%;max-height:74dvh;object-fit:contain}
+.brief-status {
+  display:flex;align-items:center;gap:6px;width:fit-content;max-width:100%;
+  margin:8px 0;padding:5px 9px;border-radius:10px;font-size:12px;font-weight:600;
+  color:var(--text-secondary);background:var(--bg-elevated)
+}
+.brief-status svg,.brief-box .pt-primary svg {color:inherit}
+.brief-status.pending {background:#442c0e;color:#ffda8b}
+.brief-status.confirmed {background:#083a30;color:#80f5ca}
+.brief-preview .brief-status {margin-bottom:0}

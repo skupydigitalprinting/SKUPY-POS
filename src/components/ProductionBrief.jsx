@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ImagePlus, Images, LockKeyhole, Pencil, RefreshCw, X } from 'lucide-react'
+import { Bell, CheckCheck, ChevronDown, ImagePlus, Images, LockKeyhole, Pencil, RefreshCw, X } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { emptyBrief, hasBrief, normalizeBrief } from '../lib/productionBrief'
 import { readPhoto } from '../utils/productionPhoto'
@@ -86,7 +86,25 @@ export function CheckoutBrief({draft,disabled}) {
   </details>
 }
 
-export function BriefPreview({brief}) {
+const readTime = new Intl.DateTimeFormat('id-ID',{
+  day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta',
+})
+
+function ReadStatus({status,worker}) {
+  if (!status) return null
+  const {state,name,at}=status
+  if (state==='read') return <div className="brief-status confirmed">
+    <CheckCheck size={16}/>Sudah dibaca{!worker && name ? ' oleh '+name : ''} · {readTime.format(new Date(at))} WIB
+  </div>
+  if (state==='unread') return <div className="brief-status pending">
+    <Bell size={15}/>{worker?'Ada instruksi admin':'Belum dibaca · '+(name || 'PIC Desain')}
+  </div>
+  if (worker) return null
+  const labels={waiting:'Menunggu tahap Desain',unassigned:'Belum ada PIC Desain',closed:'Desain selesai · Belum ada konfirmasi untuk versi ini'}
+  return <div className="brief-status">{labels[state]}</div>
+}
+
+export function BriefPreview({brief,worker=false}) {
   if (!hasBrief(brief)) return null
   return <div className="brief-preview">
     <div className="flex items-center gap-2"><LockKeyhole size={14}/>
@@ -94,6 +112,7 @@ export function BriefPreview({brief}) {
       {brief.photoCount>0 && <span className="ml-auto inline-flex items-center gap-1"><Images size={15}/>{brief.photoCount}</span>}
     </div>
     {brief.note && <div className="mt-1 line-clamp-2 text-sm">{brief.note}</div>}
+    <ReadStatus status={brief.designRead} worker={worker}/>
   </div>
 }
 
@@ -126,7 +145,7 @@ function EditBrief({orderId,record,close,saved}) {
         oid:orderId,expected_revision:record.revision,body,
       })
       if (error?.code==='40001') return warn('Instruksi sudah berubah. Tutup dan muat ulang sebelum menyunting lagi.')
-      if (error || data!==record.revision+1) throw new Error()
+      if (error || (data!==record.revision+1 && data!==record.revision)) throw new Error()
       saved({brief:body,revision:data})
     } catch { warn('Penyimpanan belum terkonfirmasi. Muat ulang dan periksa instruksi.') }
     finally { setSaving(false) }
@@ -147,34 +166,58 @@ export function ProductionBrief({orderId,worker,busy}) {
   const [preview,show]=useState(null)
   const [refresh,reload]=useState(0)
   const [failed,setFailed]=useState(false)
+  const [sending,setSending]=useState(false)
+  const [message,warn]=useState('')
+  async function confirmRead() {
+    if (sending || busy) return
+    setSending(true)
+    warn('')
+    try {
+      const {data,error}=await getDataClient().rpc('production_ack_brief',{
+        oid:orderId,expected_revision:record.revision,expected_assignment:record.designRead.assignedAt,
+      })
+      if (error?.code==='40001') {
+        setRecord(null)
+        return warn('Instruksi atau PIC berubah. Baca ulang sebelum mengonfirmasi.')
+      }
+      if (error || data?.state!=='read') throw new Error()
+      setRecord(old=>({...old,designRead:data}))
+    } catch {
+      warn('Konfirmasi belum berhasil. Periksa koneksi dan penugasan Anda.')
+    } finally { setSending(false) }
+  }
   useEffect(()=>{
-    if (edit) return
+    if (edit || sending) return
     let active=true,timer,known=null
     async function read() {
       try {
         const {data,error}=await getDataClient().rpc('production_read_brief',{oid:orderId,known_revision:known})
         if (!active) return
         if (error || !data || (!data.unchanged && !data.brief)) throw new Error()
-        if (!data.unchanged) {
+        if (data.unchanged) {
+          setRecord(old=>({...old,designRead:data.designRead}))
+        } else {
           setRecord(data)
           show(null)
           known=data.revision
         }
+        if (data.designRead?.state==='read') warn('')
         setFailed(false)
       } catch {
         if (active) { setFailed(true); setRecord(null); show(null); known=null }
       } finally {
-        if (active && worker) timer=setTimeout(read,20000)
+        if (active) timer=setTimeout(read,20000)
       }
     }
     read()
     return ()=>{active=false; clearTimeout(timer)}
-  },[orderId,edit,worker,refresh])
+  },[orderId,edit,sending,refresh])
   const value=record?.brief
+  const status=record?.designRead
   return <section className="brief-box" aria-label="Instruksi produksi internal">
     <div className="flex gap-2 items-center">
       <LockKeyhole size={17}/><strong>Instruksi produksi</strong>
-      <button type="button" className="ml-auto" disabled={busy} aria-label="Muat ulang instruksi"
+      <button type="button" className="ml-auto" disabled={busy || sending} aria-label="Muat ulang instruksi"
         onClick={()=>reload(v=>v+1)}><RefreshCw size={16}/></button>
       {!worker && record && <button type="button" disabled={busy} onClick={()=>setEdit(true)}>
         <Pencil size={15}/>{hasBrief(value)?'Edit':'Tambah'}</button>}
@@ -183,6 +226,7 @@ export function ProductionBrief({orderId,worker,busy}) {
     {failed ? <p role="alert">Instruksi tidak tersedia. Muat ulang atau periksa antrean.</p> :
       !record ? <p role="status">Memuat instruksi…</p> :
       !hasBrief(value) ? <p>Belum ada instruksi dari admin.</p> : <>
+        <div role="status"><ReadStatus status={status} worker={worker}/></div>
         {value.po && <div className="brief-po">PO · {value.po}</div>}
         {value.note && <div className="brief-note">{value.note}</div>}
         {value.photos.length>0 && <>
@@ -192,6 +236,12 @@ export function ProductionBrief({orderId,worker,busy}) {
               <img src={jpeg(photo)} alt={'Foto referensi '+(i+1)}/>
             </button>)}
           </div>
+        </>}
+        {worker && status?.state==='unread' && <>
+          {message && <p role="alert">{message}</p>}
+          <button type="button" className="pt-primary mt-3 w-full" disabled={busy || sending} onClick={confirmRead}>
+            <CheckCheck size={18}/>{sending?'Menyimpan…':'Sudah saya baca'}
+          </button>
         </>}
       </>}
     {preview!==null && value?.photos[preview] && <Dialog title={'Foto referensi '+(preview+1)} close={()=>show(null)}>
