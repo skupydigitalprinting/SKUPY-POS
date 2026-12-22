@@ -302,7 +302,7 @@ export const DEFAULT_TRANSACTIONS = [
 export const STORE_INFO = {
   name: 'Skupy Printing',
   tagline: 'Cetak Impian, Wujudkan Karya',
-  address: 'Jl. Lontar Atas No.111 RT.03 RW.12 Kel. Kebon Melati, Kec. Tanah Abang, Jakarta Pusat 10230',
+  address: 'Ruko JPO Tanah Abang (deretan ekspedisi), Jl. K.H. Mas Mansyur No. 38J, RT 01/RW 07, Kebon Kacang, Tanah Abang, Jakarta Pusat, DKI Jakarta 10240',
   phone: '081255577705',
   email: 'hello@skupyprinting.com',
   bank: {

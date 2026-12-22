@@ -14,6 +14,15 @@ const PAYMENT_LABEL = {
   cash: 'Tunai', transfer: 'Transfer Bank', qris: 'QRIS', hutang: 'Hutang / Tempo',
 }
 
+// Reprints may still carry the old Skupy counter address in the checkout
+// snapshot. Only redirect that location, preserving other issuers and branches.
+function invoiceAddress(name, address) {
+  const previousLocation = /\blontar\s+atas[\s,.]*(?:no(?:mor)?[\s.:]*)?111\b/i
+  return /\bskupy\b/i.test(name) && previousLocation.test(address)
+    ? DEFAULT_STORE.address
+    : address
+}
+
 export default function Invoice({ transaction: t, onClose, storeInfo, background = false, onShareAction }) {
   const STORE_INFO = storeInfo || DEFAULT_STORE
   // Rekening bank: pakai SNAPSHOT pada transaksi (rekening admin pembuat saat
@@ -23,7 +32,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     : (STORE_INFO.bank || {})
   // Identitas toko: snapshot dari profil admin pembuat (master data), fallback toko.
   const issuerName = t.storeNameSnapshot || STORE_INFO.name
-  const issuerAddress = t.addressSnapshot || STORE_INFO.address
+  const issuerAddress = invoiceAddress(issuerName, t.addressSnapshot || STORE_INFO.address)
   const issuerPhone = t.phoneSnapshot || STORE_INFO.phone
   const customerName = invoiceCustomerName(t)
   const printRef = useRef(null)

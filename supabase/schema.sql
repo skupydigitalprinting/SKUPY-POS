@@ -323,7 +323,7 @@ VALUES (
   1,
   'Skupy Printing',
   'Cetak Impian, Wujudkan Karya',
-  'Jl. Lontar Atas No.111 RT.03 RW.12 Kel. Kebon Melati, Kec. Tanah Abang, Jakarta Pusat 10230',
+  'Ruko JPO Tanah Abang (deretan ekspedisi), Jl. K.H. Mas Mansyur No. 38J, RT 01/RW 07, Kebon Kacang, Tanah Abang, Jakarta Pusat, DKI Jakarta 10240',
   '081255577705',
   'hello@skupyprinting.com',
   'Bank BCA',
