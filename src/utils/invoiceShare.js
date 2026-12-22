@@ -1,6 +1,6 @@
 import { formatRupiah } from './helpers.js'
 import { invoiceCustomerName } from './invoiceCustomer.js'
-import { buildWaLink, usesMobileWhatsApp } from './whatsapp.js'
+import { buildWaLink, copyToClipboard, usesMobileWhatsApp } from './whatsapp.js'
 
 export function progressUrl(token, origin = window.location.origin) {
   if (typeof token !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token)) {
@@ -83,7 +83,12 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
       }
     } catch { /* Older browsers may reject file payloads during feature detection. */ }
   }
-  const mode = payload ? 'native' : phone ? 'direct' : 'picker'
+  // WhatsApp on iOS may consume only the image even when canShare accepts
+  // both fields. Keep the caption available without switching back to POS.
+  const appleMobile = /iPhone|iPad|iPod/i.test([api.platform, api.userAgent, api.userAgentData?.platform].join(' ')) ||
+    (/Mac/i.test(api.platform) && api.maxTouchPoints > 1)
+  const stageCaption = !!(link && payload && appleMobile)
+  const mode = stageCaption ? 'caption' : payload ? 'native' : phone ? 'direct' : 'picker'
   const canCopyImage = typeof api.clipboard?.write === 'function' && typeof Item === 'function'
 
   async function copyImage() {
@@ -96,16 +101,20 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
     }
   }
 
+  async function sharePrepared() {
+    await api.share(payload)
+    return payload.text ? 'shared' : 'image'
+  }
+
   async function open(openChat = url => window.open(url, '_blank', 'noopener,noreferrer')) {
-    if (payload) {
-      await api.share(payload)
-      return payload.text ? 'shared' : 'image'
-    }
+    if (stageCaption) return await copyToClipboard(text, api) ? 'caption-copied' : 'caption-manual'
+    if (payload) return sharePrepared()
     // Start both within the tap. Waiting for clipboard access can block the popup.
     const copying = copyImage()
     openChat(waUrl)
     return copying
   }
 
-  return { mode, open, canCopyImage, hasRecipient: !!phone, text, waUrl, link, blob, filename }
+  return { mode, open, sharePrepared: stageCaption ? sharePrepared : null,
+    canCopyImage, hasRecipient: !!phone, text, waUrl, link, blob, filename }
 }

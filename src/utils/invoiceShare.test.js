@@ -102,9 +102,49 @@ test('desktop keeps the exact WhatsApp chat and copies the PNG before opening Wh
   }
 })
 
+test('iPhone and iPad stage a complete caption before sharing, even if WhatsApp discards all text', async () => {
+  for (const device of [{platform:'iPhone'}, {platform:'MacIntel',maxTouchPoints:5}, {userAgent:'iPad'}]) {
+    for (const customerPhone of ['', tx.customerPhone]) {
+      const calls = [], captions = []
+      const api = { ...device, canShare: data => !!data.files,
+        share: async ({ files }) => calls.push(files), clipboard: {
+          writeText: async text => captions.push(text), write: assert.fail,
+        } }
+      const file = prepareInvoiceShare({...tx,customerPhone}, png, link, 'SKUPY', api, ClipboardEntry)
+      assert.equal(captions.length, 0)
+      assert.equal(await file.open(assert.fail), 'caption-copied')
+      assert.equal(calls.length, 0)
+      assert.equal(captions.length, 1)
+      assert.match(captions[0], /Invoice \*SKP-001\*/)
+      assert.equal(captions[0].split(link).length, 2)
+      assert.equal(captions[0], file.text)
+      const sharing = file.sharePrepared()
+      assert.equal(calls.length, 1, 'second tap must hand off the file without waiting')
+      await sharing
+      assert.equal(calls[0].length, 1)
+      assert.equal(calls[0][0].type, 'image/png')
+      assert.equal(await calls[0][0].text(), 'invoice')
+    }
+  }
+})
+
+test('denied clipboard on iPhone leaves the caption available for manual copy before sharing', async () => {
+  const images = []
+  const api = {platform:'iPhone',canShare: data=>!data.text,
+    clipboard:{writeText:async()=>{throw new Error('denied')}},
+    share:async data=>images.push(data.files[0])}
+  const file = prepareInvoiceShare(tx,png,link,'SKUPY',api)
+  assert.equal(await file.open(assert.fail),'caption-manual')
+  assert.equal(images.length,0)
+  assert.ok(file.text.includes(link))
+  await file.sharePrepared()
+  assert.equal(images[0].name,'Invoice-SKP-001.png')
+})
+
 test('saved phone numbers must not bypass the mobile PNG attachment in favor of a text link', async () => {
   for (const device of [{platform:'iPhone'}, {platform:'Android'}, {platform:'MacIntel',maxTouchPoints:5}]) {
     for (const tracking of [null, link]) {
+      if (tracking && device.platform !== 'Android') continue // Apple uses the caption step above.
       const calls = []
       const api = { ...device, canShare: ({files}) => files?.length === 1,
         share: async payload => calls.push(payload), clipboard: {write: assert.fail} }
@@ -124,7 +164,7 @@ test('saved phone numbers must not bypass the mobile PNG attachment in favor of 
 
 test('mobile hands off the PNG even if the browser cannot share a caption with it', async () => {
   const calls = []
-  const api = { platform:'iPhone', canShare: data => !!data.files && !data.text,
+  const api = { platform:'Android', canShare: data => !!data.files && !data.text,
     share: async data => calls.push(data) }
   const file = prepareInvoiceShare(tx, png, link, 'SKUPY', api)
   assert.equal(await file.open(assert.fail), 'image')
@@ -135,7 +175,7 @@ test('mobile hands off the PNG even if the browser cannot share a caption with i
 
 test('empty number on a phone shares the PNG and text together for contact selection, including retries', async () => {
   for (const platform of ['iPhone','Android']) {
-    for (const tracking of [null, link]) {
+    for (const tracking of platform === 'iPhone' ? [null] : [null, link]) {
       const calls = []
       const api = { platform, canShare: ({files}) => files.length === 1,
         share: async payload => calls.push(payload), clipboard: {write: assert.fail} }
@@ -175,13 +215,16 @@ test('empty or invalid numbers never guess a recipient or prevent opening the Wh
   }
 })
 
-test('native cancellation or denial never opens another destination or touches the clipboard', async () => {
+test('native cancellation or denial never opens another destination or replaces the copied caption', async () => {
   for (const name of ['AbortError','NotAllowedError']) {
     const api = { platform: 'iPhone', canShare: () => true, share: async () => {throw new DOMException('cancel',name)},
-      clipboard: {write: assert.fail} }
+      clipboard: {write: assert.fail, writeText: async () => {}} }
     for (const customerPhone of ['', tx.customerPhone]) {
       const file = prepareInvoiceShare({...tx,customerPhone},png,link,'SKUPY',api,ClipboardEntry)
-      await assert.rejects(file.open(assert.fail), { name })
+      assert.equal(await file.open(assert.fail), 'caption-copied')
+      await assert.rejects(file.sharePrepared(), { name })
+      const withoutProgress = prepareInvoiceShare({...tx,customerPhone},png,null,'SKUPY',api,ClipboardEntry)
+      await assert.rejects(withoutProgress.open(assert.fail), { name })
     }
   }
 })

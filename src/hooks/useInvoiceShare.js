@@ -62,20 +62,31 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
   const current = prepared?.transaction === transaction ? prepared : null
   const file = current?.job?.active ? current : null
   const mode = current?.error ? 'retry' : file?.mode
-  const run = useCallback(async () => {
+  const run = useCallback(async (action) => {
     if (mode === 'retry') {
       setAttempt(n => n + 1)
       return
     }
     if (!file?.job.active || file.job.busy) return
     const { job } = file
+    const sendPrepared = action === 'share-prepared'
+    if (sendPrepared && (!file.sharePrepared || info?.captionJob !== job)) return
     job.busy = true
     setBusy(true)
     setInfo(null)
     try {
-      const result = await file.open()
+      // Sharing after awaiting clipboard access can lose Safari's user gesture.
+      // A second tap starts sharing synchronously, and only for this invoice.
+      const result = await (sendPrepared ? file.sharePrepared() : file.open())
       if (!job.active) return
-      if (result === 'shared') {
+      if (result === 'caption-copied' || result === 'caption-manual') {
+        const manual = result === 'caption-manual'
+        setInfo({ kind: 'info', captionJob: job, manualCopy: manual ? 'caption' : null,
+          text: manual ? 'Salin caption di bawah sebelum membagikan gambar.'
+            : 'Caption dan tautan progres sudah disalin.' })
+      } else if (sendPrepared) {
+        setInfo({ kind: 'info', text: 'Jika kolom keterangan foto kosong, tekan lama lalu pilih Tempel sebelum mengirim.' })
+      } else if (result === 'shared') {
         setInfo({ kind: 'success', text: 'Jika teks tidak ikut di WhatsApp, gunakan Salin teks.' })
       } else if (result === 'image') {
         setInfo({ kind: 'info', text: 'Perangkat hanya mendukung berbagi gambar. Gunakan Salin teks untuk pesan WhatsApp.' })
@@ -87,14 +98,14 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       }
     } catch (err) {
       if (!job.active) return
-      const cancelled = mode === 'native' && err?.name === 'AbortError'
+      const cancelled = (mode === 'native' || sendPrepared) && err?.name === 'AbortError'
       setInfo({ kind: cancelled ? 'info' : 'error', fallback: true,
         text: cancelled ? 'Berbagi dibatalkan.' : 'Gagal membuka menu berbagi. Coba lagi atau gunakan tautan di bawah.' })
     } finally {
       job.busy = false
       if (job.active) setBusy(false)
     }
-  }, [file, mode])
+  }, [file, mode, info?.captionJob])
 
   useEffect(() => {
     if (!onShareAction || !mode || busy) return

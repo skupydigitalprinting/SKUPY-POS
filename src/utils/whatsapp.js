@@ -81,22 +81,23 @@ export const TEMPLATES = {
 }
 
 /** Copy text to clipboard (with fallback). */
-export async function copyToClipboard(text) {
+export async function copyToClipboard(text, api = globalThis.navigator) {
+  let ta
   try {
-    if (navigator?.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
+    if (api?.clipboard?.writeText) {
+      await api.clipboard.writeText(text)
       return true
     }
-    const ta = document.createElement('textarea')
+    ta = document.createElement('textarea')
     ta.value = text
     ta.style.position = 'fixed'
     ta.style.left = '-9999px'
     document.body.appendChild(ta)
     ta.select()
-    document.execCommand('copy')
-    document.body.removeChild(ta)
-    return true
+    return document.execCommand('copy') === true
   } catch {
     return false
+  } finally {
+    ta?.remove()
   }
 }

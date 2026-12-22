@@ -204,9 +204,12 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   const { file, mode, run, busy, info: shareInfo, setInfo: setShareInfo } =
     useInvoiceShare(t, issuerName, renderInvoicePNG, onShareAction)
   const sharing = busy || downloading
-  const shareTitle = invoiceShareLabel(mode, mode === 'native' ? 'Bagikan PNG invoice ke WhatsApp'
+  const captionReady = mode === 'caption' && shareInfo?.captionJob === file.job
+  const shareTitle = invoiceShareLabel(mode, mode === 'caption' && !captionReady ? 'Salin caption invoice dan lanjutkan'
+    : mode === 'native' || captionReady ? 'Bagikan PNG invoice ke WhatsApp'
     : mode === 'direct' ? 'Buka chat WhatsApp pelanggan' : 'Pilih kontak WhatsApp')
-  const shareHint = mode === 'native' ? 'Untuk mengirim PNG, pilih WhatsApp lalu pilih kontak pelanggan.'
+  const shareHint = mode === 'caption' ? 'Ketuk tombol hijau untuk menyalin caption dan tautan progres sebelum membagikan PNG.'
+    : mode === 'native' ? 'Untuk mengirim PNG, pilih WhatsApp lalu pilih kontak pelanggan.'
     : (mode === 'direct' ? 'Chat pelanggan akan terbuka.' : 'Pilih kontak di WhatsApp.')
       + (file?.canCopyImage ? ' Setelah teks muncul, tempel gambar sekali.' : ' Unduh gambar untuk melampirkannya.')
   const copyText = async part => {
@@ -300,7 +303,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             </div>
           </div>
           <div className="flex gap-2 flex-shrink-0">
-            <button type="button" onClick={run} disabled={!mode || sharing}
+            <button type="button" onClick={() => run(captionReady ? 'share-prepared' : undefined)} disabled={!mode || sharing}
               className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold btn-press disabled:opacity-70"
               style={{
                 background: 'linear-gradient(135deg, #25d366, #128c7e)',
@@ -342,9 +345,19 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               {shareInfo?.text || shareHint}
               {mode === 'retry' && <button type="button" className="ml-2 underline" onClick={run}>Coba lagi</button>}
             </p>
-            {file &&
+            {captionReady && <div className="space-y-2 pt-1">
+              {shareInfo.manualCopy && <textarea aria-label="Caption WhatsApp" readOnly rows={3}
+                className="w-full rounded-lg p-2 text-sm" style={{ background: 'var(--bg-elevated)' }}
+                value={file.text} onFocus={event => event.target.select()} />}
+              <p>Pilih WhatsApp dan kontak. Jika keterangan foto kosong, tekan lama di kolomnya lalu pilih <strong>Tempel</strong>. Cek nomor invoice sebelum kirim.</p>
+              <button type="button" disabled={sharing} onClick={() => run('share-prepared')}
+                className="w-full rounded-xl py-3 text-sm font-semibold bg-violet-600 text-white">
+                {shareInfo.manualCopy ? 'Sudah saya salin · Bagikan PNG' : 'Bagikan PNG ke WhatsApp'}
+              </button>
+            </div>}
+            {file && !captionReady &&
               <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1 font-semibold">
-                {(shareInfo?.fallback || (mode === 'native' && file.hasRecipient)) &&
+                {(shareInfo?.fallback || ((mode === 'native' || mode === 'caption') && file.hasRecipient)) &&
                   <a className="underline" href={file.waUrl} target="_blank" rel="noopener noreferrer">
                     {file.hasRecipient ? 'Chat pelanggan (teks saja)' : 'Buka WhatsApp (teks saja)'}
                   </a>}
