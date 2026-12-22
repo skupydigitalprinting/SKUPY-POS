@@ -280,7 +280,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             </div>
             <div className="min-w-0">
               <div className="font-bold text-sm truncate" style={{ fontFamily: 'Syne', color: 'var(--text-primary)' }}>
-                Pratinjau Faktur
+                Pratinjau Invoice
               </div>
               <div className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
                 {t.invoiceNo}
