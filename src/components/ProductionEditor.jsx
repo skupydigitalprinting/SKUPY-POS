@@ -91,7 +91,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       setSent(null)
       setNote('')
       saved(data)
-      setMessage('Progres aktif. Salin tautan atau buka ulang faktur untuk mendapatkan QR terbaru.')
+      setMessage('Progres aktif. Salin tautan atau buka ulang invoice untuk mendapatkan QR terbaru.')
     } catch {
       setMessage('Aktivasi belum terkonfirmasi. Buka ulang pesanan untuk memeriksa statusnya.')
     } finally {

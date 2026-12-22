@@ -1283,7 +1283,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                   >
                     {invoiceShare ? <MessageCircle size={17} /> : <Loader2 size={17} className="animate-spin" />}
                     {invoiceShareLabel(invoiceShare?.mode, invoiceShare?.hasProgress
-                      ? 'Kirim faktur & progres ke WhatsApp' : 'Kirim faktur ke WhatsApp')}
+                      ? 'Kirim invoice & progres ke WhatsApp' : 'Kirim invoice ke WhatsApp')}
                   </button>
                   <button
                     onClick={() => setShowInvoice(true)}
@@ -1296,7 +1296,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     }}
                   >
                     <Printer size={14} />
-                    Cetak Faktur
+                    Cetak Invoice
                   </button>
                   <button
                     onClick={() => setSuccessTrx(null)}

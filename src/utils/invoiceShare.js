@@ -4,7 +4,7 @@ import { buildWaLink, usesMobileWhatsApp } from './whatsapp.js'
 
 export function progressUrl(token, origin = window.location.origin) {
   if (typeof token !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token)) {
-    throw new Error('Tautan progres tidak valid. Muat ulang faktur.')
+    throw new Error('Tautan progres tidak valid. Muat ulang invoice.')
   }
   return new URL('/#track/' + token, origin).href
 }
@@ -15,7 +15,7 @@ export async function invoiceLink(client, t, origin) {
     expected_phone: t.customerPhone || '', expected_version: t.version ?? null,
   })
   if (error) throw new Error(error.code === '42501'
-    ? 'Faktur berubah atau tidak dapat diakses. Buka ulang dari daftar pesanan.'
+    ? 'Invoice berubah atau tidak dapat diakses. Buka ulang dari daftar pesanan.'
     : 'Tautan progres belum bisa dimuat. Periksa koneksi dan coba lagi.')
   // Invoices from before the rollout may have no production record.
   return data === null ? null : progressUrl(data, origin)
@@ -51,8 +51,8 @@ export function invoiceMessage(t, link, shop = 'SKUPY') {
 }
 
 export function invoiceShareLabel(mode, label) {
-  if (!mode) return 'Menyiapkan faktur…'
-  return mode === 'retry' ? 'Coba siapkan faktur lagi' : label
+  if (!mode) return 'Menyiapkan invoice…'
+  return mode === 'retry' ? 'Coba siapkan invoice lagi' : label
 }
 
 // Leave the recipient unset if the stored number is ambiguous.
@@ -67,17 +67,23 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
   const text = invoiceMessage(t, link, shop)
   const phone = invoicePhone(t.customerPhone)
   const waUrl = buildWaLink(phone, text, api)
-  const filename = `Faktur-${t.invoiceNo}.png`
-  let share
-  if (!phone && usesMobileWhatsApp(api) &&
+  const filename = `Invoice-${t.invoiceNo}.png`
+  // A wa.me draft carries text only. Prefer a real attachment even for a saved number.
+  let payload
+  if (usesMobileWhatsApp(api) &&
       typeof api.share === 'function' && typeof api.canShare === 'function' && typeof File === 'function') {
     try {
       const file = new File([blob], filename, { type: 'image/png' })
-      const payload = { files: [file], text }
-      if (api.canShare(payload)) share = () => api.share(payload)
+      const image = { files: [file] }
+      // Test files alone first. Text can make canShare succeed on text-only browsers.
+      if (api.canShare(image)) {
+        payload = image
+        const captioned = { ...image, text }
+        if (api.canShare(captioned)) payload = captioned
+      }
     } catch { /* Older browsers may reject file payloads during feature detection. */ }
   }
-  const mode = phone ? 'direct' : share ? 'native' : 'picker'
+  const mode = payload ? 'native' : phone ? 'direct' : 'picker'
   const canCopyImage = typeof api.clipboard?.write === 'function' && typeof Item === 'function'
 
   async function copyImage() {
@@ -91,9 +97,9 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
   }
 
   async function open(openChat = url => window.open(url, '_blank', 'noopener,noreferrer')) {
-    if (share) {
-      await share()
-      return 'shared'
+    if (payload) {
+      await api.share(payload)
+      return payload.text ? 'shared' : 'image'
     }
     // Start both within the tap. Waiting for clipboard access can block the popup.
     const copying = copyImage()
@@ -101,5 +107,5 @@ export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item =
     return copying
   }
 
-  return { mode, open, canCopyImage, text, waUrl, link, blob, filename }
+  return { mode, open, canCopyImage, hasRecipient: !!phone, text, waUrl, link, blob, filename }
 }

@@ -80,8 +80,8 @@ class ClipboardEntry {
   constructor(types) { this.types = types }
 }
 
-test('a valid number opens the exact WhatsApp chat immediately, even with native share available', async () => {
-  for (const platform of ['MacIntel', 'Win32', 'iPhone', 'iPad', 'Android']) {
+test('desktop keeps the exact WhatsApp chat and copies the PNG before opening WhatsApp Web', async () => {
+  for (const platform of ['MacIntel', 'Win32']) {
     for (const tracking of [null, link]) {
       const writes = [], opened = []
       const api = { platform, canShare: () => true, share: assert.fail,
@@ -94,14 +94,43 @@ test('a valid number opens the exact WhatsApp chat immediately, even with native
       assert.equal(opened.length, 1, 'open chat before clipboard promise settles')
       assert.equal(writes[0][0].types['image/png'], png)
       const [target] = opened
-      if (['MacIntel','Win32'].includes(platform)) {
-        assert.equal(target.origin + target.pathname, 'https://web.whatsapp.com/send/')
-        assert.equal(target.searchParams.get('phone'), '6281234567890')
-      } else assert.equal(target.origin + target.pathname, 'https://wa.me/6281234567890')
+      assert.equal(target.origin + target.pathname, 'https://web.whatsapp.com/send/')
+      assert.equal(target.searchParams.get('phone'), '6281234567890')
       assert.equal(target.searchParams.get('text'), invoiceMessage(order, tracking))
       assert.equal(await result, 'copied')
     }
   }
+})
+
+test('saved phone numbers must not bypass the mobile PNG attachment in favor of a text link', async () => {
+  for (const device of [{platform:'iPhone'}, {platform:'Android'}, {platform:'MacIntel',maxTouchPoints:5}]) {
+    for (const tracking of [null, link]) {
+      const calls = []
+      const api = { ...device, canShare: ({files}) => files?.length === 1,
+        share: async payload => calls.push(payload), clipboard: {write: assert.fail} }
+      const file = prepareInvoiceShare(tx, png, tracking, 'SKUPY', api, ClipboardEntry)
+      const result = file.open(assert.fail)
+      assert.equal(calls.length, 1)
+      assert.equal(await result, 'shared')
+      assert.equal(calls[0].files.length, 1)
+      assert.equal(calls[0].files[0].type, 'image/png')
+      assert.equal(await calls[0].files[0].text(), 'invoice')
+      assert.equal(calls[0].text.includes(link), Boolean(tracking))
+      assert.match(calls[0].text, /Invoice \*SKP-001\*/)
+      assert.equal(new URL(file.waUrl).pathname, '/6281234567890')
+    }
+  }
+})
+
+test('mobile hands off the PNG even if the browser cannot share a caption with it', async () => {
+  const calls = []
+  const api = { platform:'iPhone', canShare: data => !!data.files && !data.text,
+    share: async data => calls.push(data) }
+  const file = prepareInvoiceShare(tx, png, link, 'SKUPY', api)
+  assert.equal(await file.open(assert.fail), 'image')
+  assert.equal(calls[0].files[0].type, 'image/png')
+  assert.equal(calls[0].text, undefined)
+  assert.ok(file.text.includes(link))
 })
 
 test('empty number on a phone shares the PNG and text together for contact selection, including retries', async () => {
@@ -117,7 +146,7 @@ test('empty number on a phone shares the PNG and text together for contact selec
       const first = file.open(assert.fail)
       assert.equal(calls.length, 1, 'must invoke share before yielding user activation')
       assert.equal(await first, 'shared')
-      assert.equal(calls[0].files[0].name, 'Faktur-SKP-001.png')
+      assert.equal(calls[0].files[0].name, 'Invoice-SKP-001.png')
       assert.equal(calls[0].files[0].type, 'image/png')
       assert.equal(await calls[0].files[0].text(), 'invoice')
       assert.equal(calls[0].text, invoiceMessage(order, tracking))
@@ -150,8 +179,10 @@ test('native cancellation or denial never opens another destination or touches t
   for (const name of ['AbortError','NotAllowedError']) {
     const api = { platform: 'iPhone', canShare: () => true, share: async () => {throw new DOMException('cancel',name)},
       clipboard: {write: assert.fail} }
-    const file = prepareInvoiceShare({...tx,customerPhone:''},png,link,'SKUPY',api,ClipboardEntry)
-    await assert.rejects(file.open(assert.fail), { name })
+    for (const customerPhone of ['', tx.customerPhone]) {
+      const file = prepareInvoiceShare({...tx,customerPhone},png,link,'SKUPY',api,ClipboardEntry)
+      await assert.rejects(file.open(assert.fail), { name })
+    }
   }
 })
 

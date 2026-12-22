@@ -3,7 +3,7 @@ import { X, Printer, FileText, MessageCircle, Loader2, Download, Plus, Minus, Ma
 import html2canvas from 'html2canvas'
 import { formatRupiah, formatDateTime, STATUS_MAP, downloadFile } from '../utils/helpers'
 import { STORE_INFO as DEFAULT_STORE } from '../data/dummyData'
-import { copyToClipboard } from '../utils/whatsapp'
+import { copyToClipboard, usesMobileWhatsApp } from '../utils/whatsapp'
 import { useInvoiceShare } from '../hooks/useInvoiceShare'
 import { invoiceShareLabel } from '../utils/invoiceShare'
 import { invoiceCustomerName, restoreInvoiceCustomer } from '../utils/invoiceCustomer'
@@ -114,32 +114,21 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
   /** Render the invoice DOM to a PNG blob — fully captured (no clipping). */
   const renderInvoicePNG = React.useCallback(async (trackingLink = null, active = () => true) => {
     const node = printRef.current
-    if (!node) throw new Error('Faktur belum siap')
+    if (!node) throw new Error('Invoice belum siap')
 
-    // Wait for fonts to load before capture (prevents reflow during render).
-    // Muat eksplisit semua bobot Open Sans yang dipakai invoice agar PNG tidak
-    // jatuh ke fallback (yang bikin badge & teks bergeser).
-    try {
-      if (document.fonts?.load) {
-        await Promise.all([
-          document.fonts.load('400 12px "Open Sans"'),
-          document.fonts.load('600 12px "Open Sans"'),
-          document.fonts.load('700 12px "Open Sans"'),
-          document.fonts.load('800 22px "Open Sans"'),
-        ])
+    // Wait only for invoice assets. A slow web font must not block a share.
+    const assets = Array.from(node.querySelectorAll('img'), img => img.complete || img.decode?.())
+    if (document.fonts?.load) {
+      for (const weight of [400, 600, 700, 800]) {
+        assets.push(document.fonts.load(weight + ' 12px "Open Sans"'))
       }
-      if (document.fonts?.ready) await document.fonts.ready
-    } catch {}
-    // Tunggu semua gambar (logo) selesai dimuat sebelum capture.
-    try {
-      const imgs = Array.from(node.querySelectorAll('img'))
-      await Promise.all(imgs.map(img => img.complete
-        ? Promise.resolve()
-        : img.decode().catch(() => {})))
-    } catch {}
-    // Capture after layout. A closed menu must not render an obsolete invoice.
-    await new Promise(r => requestAnimationFrame(r))
-    await new Promise(r => requestAnimationFrame(r))
+    }
+    let timer
+    const ready = await Promise.race([
+      Promise.allSettled(assets).then(results => results.every(r => r.status === 'fulfilled')),
+      new Promise(resolve => { timer = setTimeout(() => resolve(false), 1500) }),
+    ])
+    clearTimeout(timer)
     if (!active() || node !== printRef.current) return null
 
     // CRITICAL — use scrollWidth/scrollHeight to capture the ENTIRE invoice content,
@@ -147,17 +136,28 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     // offsetHeight would be wrong if a parent uses overflow:hidden, but scrollHeight
     // always reflects the natural content height of the element.
     const width = Math.max(node.offsetWidth, node.scrollWidth, 720)
-    const height = Math.max(node.offsetHeight, node.scrollHeight)
+    const height = Math.max(node.offsetHeight, node.scrollHeight) + (trackingLink ? trackingFooterHeight : 0)
 
-    const captureScale = 3
+    const captureScale = usesMobileWhatsApp(navigator) ? 2 : 3
     const canvas = await html2canvas(node, {
       backgroundColor: '#ffffff',
       scale: captureScale,
       useCORS: true,
-      allowTaint: true,
+      imageTimeout: 3500,
+      // html2canvas otherwise clones the POS, makes lazy images eager and
+      // waits for every catalog thumbnail before its onclone callback.
+      ignoreElements: el => {
+        if (el === document.head || el.contains(node)) return false
+        if (document.head.contains(el)) {
+          if (el.tagName !== 'LINK') return false
+          return el.rel !== 'stylesheet' || !el.sheet || (!ready && new URL(el.href).origin !== location.origin)
+        }
+        if (!node.contains(el)) return true
+        return el.tagName === 'IMG' && !el.complete
+      },
       logging: false,
       width,
-      height: height + (trackingLink ? trackingFooterHeight : 0),
+      height,
       // Window dimensions must be at least as big as the element so layout fits
       windowWidth: Math.max(width, window.innerWidth, document.documentElement.scrollWidth),
       windowHeight: Math.max(height, window.innerHeight, document.documentElement.scrollHeight),
@@ -190,20 +190,23 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
       },
     })
 
-    if (trackingLink) drawTrackingFooter(canvas, trackingLink, captureScale)
-    const blob = await new Promise((resolve) => {
-      canvas.toBlob(b => resolve(b), 'image/png')
-    })
-    if (!blob) throw new Error('Gagal membuat PNG')
-    return blob
+    try {
+      if (!active() || node !== printRef.current) return null
+      if (trackingLink) drawTrackingFooter(canvas, trackingLink, captureScale)
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+      if (!blob) throw new Error('Gagal membuat PNG')
+      return blob
+    } finally {
+      canvas.width = canvas.height = 0
+    }
   }, [customerName])
 
   const { file, mode, run, busy, info: shareInfo, setInfo: setShareInfo } =
     useInvoiceShare(t, issuerName, renderInvoicePNG, onShareAction)
   const sharing = busy || downloading
-  const shareTitle = invoiceShareLabel(mode, mode === 'direct'
-    ? 'Buka chat WhatsApp pelanggan' : 'Pilih kontak WhatsApp')
-  const shareHint = mode === 'native' ? 'Pilih WhatsApp, lalu pilih kontak penerima.'
+  const shareTitle = invoiceShareLabel(mode, mode === 'native' ? 'Bagikan PNG invoice ke WhatsApp'
+    : mode === 'direct' ? 'Buka chat WhatsApp pelanggan' : 'Pilih kontak WhatsApp')
+  const shareHint = mode === 'native' ? 'Untuk mengirim PNG, pilih WhatsApp lalu pilih kontak pelanggan.'
     : (mode === 'direct' ? 'Chat pelanggan akan terbuka.' : 'Pilih kontak di WhatsApp.')
       + (file?.canCopyImage ? ' Setelah teks muncul, tempel gambar sekali.' : ' Unduh gambar untuk melampirkannya.')
   const copyText = async part => {
@@ -232,7 +235,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
       <!DOCTYPE html>
       <html lang="id" translate="no" class="notranslate"><head>
       <meta charset="UTF-8" /><meta name="google" content="notranslate" />
-      <title>Faktur ${t.invoiceNo}</title>
+      <title>Invoice ${t.invoiceNo}</title>
       <style>
         @import url('https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Bree+Serif&family=Sora:wght@600;700;800&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@500;600;700&family=Open+Sans:wght@400;600;700;800&display=swap');
         * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -252,10 +255,10 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     try {
       const blob = file?.blob || await renderInvoicePNG()
       if (!blob) return
-      downloadFile(`Faktur-${t.invoiceNo}.png`, blob, 'image/png')
+      downloadFile(`Invoice-${t.invoiceNo}.png`, blob, 'image/png')
       setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback })
     } catch (err) {
-      setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh faktur.' })
+      setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh invoice.' })
     } finally {
       setDownloading(false)
     }
@@ -337,11 +340,14 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
             <p role="status" style={shareInfo?.kind === 'error' ? { color: '#ff7286' } : undefined}>
               {shareInfo?.text || shareHint}
+              {mode === 'retry' && <button type="button" className="ml-2 underline" onClick={run}>Coba lagi</button>}
             </p>
             {file &&
               <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1 font-semibold">
-                {shareInfo?.fallback && <a className="underline" href={file.waUrl}
-                  target="_blank" rel="noopener noreferrer">Jika WhatsApp tidak terbuka, ketuk di sini</a>}
+                {(shareInfo?.fallback || (mode === 'native' && file.hasRecipient)) &&
+                  <a className="underline" href={file.waUrl} target="_blank" rel="noopener noreferrer">
+                    {file.hasRecipient ? 'Chat pelanggan (teks saja)' : 'Buka WhatsApp (teks saja)'}
+                  </a>}
                 <button type="button" disabled={sharing} onClick={() => copyText('caption')}>
                   {shareInfo?.copied === 'caption' ? 'Teks disalin' : 'Salin teks'}</button>
                 {file.link && <button className="text-violet-300" type="button" disabled={sharing} onClick={() => copyText('link')}>

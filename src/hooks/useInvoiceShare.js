@@ -25,22 +25,27 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       setInfo({ kind: 'error', text })
       setBusy(false)
     }
-    const timeout = setTimeout(() => fail('Persiapan faktur terlalu lama. Coba lagi.'), 25000)
-    const unsubscribe = onDataSessionReset(() => fail('Sesi berubah. Buka ulang faktur.'))
+    let verifying = secureAuthEnabled
+    const timeout = setTimeout(() => fail(verifying
+      ? 'Verifikasi invoice belum selesai. Periksa koneksi internet.'
+      : 'PNG invoice belum siap. Ulangi pembuatan gambar.'), 25000)
+    const unsubscribe = onDataSessionReset(() => fail('Sesi berubah. Buka ulang invoice.'))
     const start = setTimeout(async () => {
       try {
         const link = secureAuthEnabled ? await invoiceLink(getDataClient(), transaction) : null
         if (!job.active) return
+        verifying = false
         const blob = await renderPNG(link, () => job.active)
         if (!job.active) return
+        if (!blob) throw new Error('Tampilan invoice berubah. Siapkan ulang gambar.')
         const file = prepareInvoiceShare(transaction, blob, link, issuer)
         setPrepared({ transaction, job, ...file })
         // A menu left open must not retain a previously verified customer link indefinitely.
         if (secureAuthEnabled) expiry = setTimeout(() => {
-          fail('Faktur sudah lama terbuka. Siapkan ulang untuk memeriksa data terbaru.')
+          fail('Invoice sudah lama terbuka. Siapkan ulang untuk memeriksa data terbaru.')
         }, 120000)
       } catch (err) {
-        if (job.active) fail(err.message || 'Gagal menyiapkan faktur. Coba lagi.')
+        if (job.active) fail(err.message || 'Gagal menyiapkan invoice. Coba lagi.')
       } finally {
         clearTimeout(timeout)
       }
@@ -72,6 +77,8 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
       if (!job.active) return
       if (result === 'shared') {
         setInfo({ kind: 'success', text: 'Jika teks tidak ikut di WhatsApp, gunakan Salin teks.' })
+      } else if (result === 'image') {
+        setInfo({ kind: 'info', text: 'Perangkat hanya mendukung berbagi gambar. Gunakan Salin teks untuk pesan WhatsApp.' })
       } else {
         setInfo({ kind: result === 'copied' ? 'success' : 'info', fallback: true,
           text: result === 'copied'
