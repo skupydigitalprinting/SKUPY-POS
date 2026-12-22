@@ -89,3 +89,21 @@ test('session change during confirmed checkout refresh never publishes the prior
     assert.equal(result.data, undefined)
   }, () => current)
 })
+
+test('internal PO and reference stay outside the invoice and both WhatsApp messages',async()=>isolated(async(store,api)=>{
+  const {invoiceMessage,progressWhatsAppUrl}=await import('../src/utils/invoiceShare.js')
+  const brief={po:'PRIVATE-PO',note:'PRIVATE-INSTRUCTIONS',photos:['/9j/'+ 'A'.repeat(400) + '/9k=']}
+  api.rpcScript.push((name,args)=>{
+    assert.equal(name,'pos_checkout')
+    assert.deepEqual(args.p_request.productionBrief,brief)
+    assert.equal(args.p_request.notes,'')
+    return receipt(args)
+  })
+  api.script.push(...Array.from({length:4},()=>({data:[],error:null})))
+  const {data}=await store.addTransaction({...request,productionBrief:brief,shareProgress:true})
+  assert.equal(data.invoiceNo,'INV-CHECKOUT')
+  const link='https://pos.skupy.id/#track/'+id(89)
+  for(const output of [JSON.stringify(data),invoiceMessage(data,null),invoiceMessage(data,link),decodeURIComponent(progressWhatsAppUrl(data,link))]){
+    for(const secret of [brief.po,brief.note,...brief.photos]) assert.ok(!output.includes(secret))
+  }
+}))

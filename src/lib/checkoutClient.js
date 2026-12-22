@@ -1,3 +1,4 @@
+import { normalizeBrief } from './productionBrief.js'
 import { calculateInvoiceChange } from '../utils/invoiceChanges.js'
 
 import { deadlineTime } from './productionDeadline.js'
@@ -41,6 +42,7 @@ export function normalizeCheckoutRequest(value, { legacyReceipt = false } = {}) 
     // Omit absent flags so receipts and retries from older builds still match.
     ...(value.shareProgress !== undefined ? { shareProgress: value.shareProgress } : {}),
     ...(value.productionDeadline ? { productionDeadline: value.productionDeadline } : {}),
+    ...(value.productionBrief !== undefined ? { productionBrief: normalizeBrief(value.productionBrief) } : {}),
     ...(value.designerId ? { designerId: value.designerId } : {}) }
 }
 

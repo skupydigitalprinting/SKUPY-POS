@@ -1,0 +1,32 @@
+.brief-box,.brief-preview {
+  padding:14px; border:1px solid #a78bfa4d; border-radius:17px;
+  background:linear-gradient(125deg,#8b5cf617,#6356ff08),var(--bg-card);
+  font-size:14px; color:var(--text-primary); overflow-wrap:anywhere; min-width:0;
+}
+.brief-box summary,.brief-private,.brief-fields .brief-attach {
+  display:flex; gap:7px; align-items:center; cursor:pointer; font-weight:600;
+}
+.brief-box summary::-webkit-details-marker {display:none}
+.brief-box[open] summary svg:last-child {transform:rotate(180deg)}
+.brief-private {color:var(--text-secondary);font-size:12px;margin:9px 0;cursor:default;font-weight:400}
+.brief-box svg,.brief-private svg,.brief-preview svg {flex-shrink:0;color:var(--accent-light)}
+.brief-preview {margin-top:10px;padding:10px 12px;text-align:left;border-radius:12px;background:#a78bfa10}
+.brief-preview strong,.brief-po {color:var(--accent-light);font-weight:700}
+.brief-po {font-size:17px;margin:12px 0 4px}
+.brief-note {white-space:pre-wrap;line-height:1.6;font-size:15px}
+.brief-fields {display:grid;gap:12px;min-width:0;margin-top:14px;font-size:13px}
+.brief-fields input:not([type=file]),.brief-fields textarea {
+  display:block;padding:11px 12px;margin-top:6px;border:1px solid var(--border-strong);
+  width:100%;border-radius:12px;background:var(--bg-elevated);color:var(--text-primary);font-size:16px
+}
+.brief-fields textarea {resize:vertical}
+.brief-fields .brief-attach {justify-content:center;background:var(--bg-elevated);border:1px dashed #a78bfa88;padding:10px;border-radius:12px}
+.brief-fields:disabled,.brief-attach:disabled {opacity:.65}
+.brief-photos {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.brief-photos figure {position:relative}
+.brief-photos img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.brief-photos figure button {position:absolute;top:3px;right:3px;display:grid;place-items:center;background:#151323e6;border-radius:10px;min-height:34px;width:34px;padding:0}
+.brief-box .brief-photos>button {padding:0;overflow:hidden;border-radius:12px}
+.brief-dialog {margin:auto;padding:18px;width:min(94vw,620px);max-height:90dvh;overflow:auto;border:1px solid var(--border-strong);border-radius:20px;background:var(--bg-card);color:var(--text-primary)}
+.brief-dialog::backdrop {background:#05040cce;backdrop-filter:blur(5px)}
+.brief-full {margin-top:12px;width:100%;max-height:74dvh;object-fit:contain}

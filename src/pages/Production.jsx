@@ -1,3 +1,4 @@
+import { BriefPreview } from '../components/ProductionBrief'
 import React, { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
@@ -12,6 +13,7 @@ import { DesignReport } from '../components/DesignTeam'
 
 export default function Production({transactions,verified,owner,manager,bookId}) {
   const now=useClock()
+  const [briefs,setBriefs] = useState({})
   const [deadlines,setDeadlines] = useState({})
   const [urgency,setUrgency] = useState('')
   const [jobs,setJobs] = useState({})
@@ -34,6 +36,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
         const result = {}
         const assignments = {}
         const targets = {}
+        const instructions = {}
         for(let i=0;i<list.length;i+=300) {
           const {data,error} = await getDataClient().rpc('production_overview',{ids:list.slice(i,i+300)})
           if (error || !data?.jobs || !data?.designers) throw new Error('Progres tidak tersedia')
@@ -41,8 +44,9 @@ export default function Production({transactions,verified,owner,manager,bookId})
           Object.assign(result,data.jobs)
           Object.assign(assignments,data.designers)
           Object.assign(targets,data.deadlines)
+          Object.assign(instructions,data.briefs)
         }
-        if(active){ setJobs(result); setDesigners(assignments); setDeadlines(targets); setState('ready') }
+        if(active){ setBriefs(instructions); setJobs(result); setDesigners(assignments); setDeadlines(targets); setState('ready') }
       } catch { if(active) setState('error') }
       if (active) timer=setTimeout(()=>load(true),60000)
     }
@@ -63,7 +67,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
   },{late:0,day:0})
   const visible = orders.filter(t=>matches(t) && (!stage || status(jobs[t.id])===stage ||
     (stage==='unassigned' && needsDesigner(t))) &&
-    (t.invoiceNo+' '+t.customer+' '+(designers[t.id]?.name || '')).toLowerCase().includes(query.toLowerCase().trim()))
+    (t.invoiceNo+' '+t.customer+' '+(briefs[t.id]?.po || '')+' '+(designers[t.id]?.name || '')).toLowerCase().includes(query.toLowerCase().trim()))
     .sort((a,b)=>until(a)-until(b))
   return <main className="pt-root flex-1 overflow-y-auto p-4 md:p-6">
     {!verified ? <p>Progres produksi memerlukan login Supabase terverifikasi.</p> :
@@ -86,7 +90,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
         </div>}
         <div className="flex flex-wrap gap-3">
           <label className="relative flex-1 min-w-48"><Search className="absolute left-3 top-3" size={18}/>
-            <input style={{paddingLeft:40}} placeholder="Invoice, pelanggan, atau desainer" value={query} onChange={e=>search(e.target.value)}/></label>
+            <input style={{paddingLeft:40}} placeholder="PO, invoice, pelanggan, atau desainer" value={query} onChange={e=>search(e.target.value)}/></label>
           <select aria-label="Filter tahap" value={stage} onChange={e=>filter(e.target.value)}>
             <option value="">Semua tahap</option>
             <option value="unassigned">Desain tanpa PIC</option>
@@ -103,6 +107,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
               <div className="flex justify-between gap-2"><small>{t.invoiceNo}</small><b>{status(job)}</b></div>
               <DeadlineBadge value={deadlines[t.id]} now={now} done={status(job)==='Tuntas'}/>
               <h3>{t.customer || 'Umum'}</h3>
+              <BriefPreview brief={briefs[t.id]}/>
               <small>{job?.token?'Progres pelanggan aktif':'Progres internal'}</small>
               {designers[t.id] ? <p className="capitalize">PIC Desain · {designers[t.id].name}</p> :
                 status(job)==='Desain' && <span className="text-amber-300">Belum ada PIC Desain</span>}

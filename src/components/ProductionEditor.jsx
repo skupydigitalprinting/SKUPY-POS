@@ -1,3 +1,4 @@
+import { ProductionBrief } from './ProductionBrief'
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Copy, MessageCircle, Send, CircleCheck, CheckCheck, Clock3 } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
@@ -146,6 +147,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       <b className="min-w-0 break-words">{order.invoiceNo} · {order.customer}</b></div>
     {!current?.mode && <ModePicker value={mode} disabled={busy} onChange={setMode}/>}
     {job.mode && <Progress job={job}/>}
+    <ProductionBrief key={order.id} orderId={order.id} worker={worker} busy={busy}/>
     {internal && <section className="pt-panel space-y-2">
       <h3>Progres internal · Foto opsional</h3>
       <p>Foto dan catatan hanya dapat dilihat tim.</p>
@@ -178,7 +180,9 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
           </div>}
           <ProductionPhoto stage={stage} photo={photo} onChange={selectPhoto} busy={busy} setBusy={setBusy}/>
           {photo ? <>
-            <input aria-label={internal?'Catatan internal':'Catatan untuk pelanggan'} disabled={busy} placeholder={internal?'Catatan internal (opsional)':'Catatan untuk pelanggan (opsional)'} maxLength={240} value={note} onChange={e=>setNote(e.target.value)}/>
+            {!internal && <p className="text-xs">Pelanggan bisa melihat foto dan keterangannya.</p>}
+            {!worker && <p className="text-xs">Untuk arahan ke semua divisi, gunakan Instruksi produksi di atas.</p>}
+            <input aria-label={internal?'Catatan internal':'Catatan untuk pelanggan'} disabled={busy} placeholder={internal?'Keterangan foto internal (opsional)':'Catatan untuk pelanggan (opsional)'} maxLength={240} value={note} onChange={e=>setNote(e.target.value)}/>
             {index>0 && <button className="pt-primary pt-update" disabled={busy} onClick={()=>submit(true)}>
               <Send size={18}/><span>Update Progres<small>{internal?'Simpan foto internal':'Bagikan foto'}, tetap di tahap {stage}</small></span>
             </button>}

@@ -1,3 +1,4 @@
+import { BriefPreview } from '../components/ProductionBrief'
 import React, { useEffect, useState } from 'react'
 import { Camera, ChevronDown, LogOut, RefreshCw, Search, Users, Layers } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
@@ -92,7 +93,7 @@ export default function Workshop({user,logout}) {
     setQueue(null)
     search('')
   }
-  const jobs=queue?.jobs.filter(t=>(t.invoiceNo+' '+t.customer).toLowerCase().includes(query.toLowerCase().trim())) || []
+  const jobs=queue?.jobs.filter(t=>(t.invoiceNo+' '+t.customer+' '+(t.brief?.po || '')).toLowerCase().includes(query.toLowerCase().trim())) || []
   const nextStage=order && stages(order.mode)[order.history.length+1]
   return <main className="pt-root h-dvh overflow-y-auto p-4">
     <div className="max-w-xl mx-auto space-y-4">
@@ -115,7 +116,7 @@ export default function Workshop({user,logout}) {
           {queue && !queue.hasBook && <p>Minta owner memberikan akses book untuk menerima pekerjaan.</p>}
           {queue?.hasBook && <>
             <label className="relative block"><Search size={18} className="absolute left-3 top-3"/>
-              <input style={{paddingLeft:40,fontSize:16}} placeholder="Cari invoice atau pelanggan" value={query} onChange={e=>search(e.target.value)}/></label>
+              <input style={{paddingLeft:40,fontSize:16}} placeholder="Cari PO, invoice atau pelanggan" value={query} onChange={e=>search(e.target.value)}/></label>
             {!jobs.length && <section className="pt-panel text-center"><Layers className="mx-auto mb-2 text-violet-400"/>
               {query?'Pesanan tidak ditemukan.':'Antrean kosong. Tugas baru akan muncul otomatis.'}</section>}
             {jobs.map(job=>{
@@ -126,6 +127,7 @@ export default function Workshop({user,logout}) {
                 <div className="flex justify-between"><small>{job.invoiceNo}</small><b>{modes[job.mode]}</b></div>
                 <DeadlineBadge value={job.deadline} now={now}/>
                 <h3>{job.customer || 'Umum'}</h3>
+                <BriefPreview brief={job.brief}/>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
                 <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage} · Foto {job.shared===false?'opsional':'wajib'}</span>

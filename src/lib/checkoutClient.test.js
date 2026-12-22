@@ -182,3 +182,29 @@ test('sharing choice is boolean and survives submission and receipt validation',
   await f.make().submit({...request,shareProgress:'false'})
   assert.equal(f.calls.length,0)
 })
+
+test('private brief survives a retry but is absent from the sale returned to invoice sharing', async () => {
+  const f = fixture()
+  const brief = {po:'PO 42',note:'Hanya tim',photos:['/9j/'+ 'A'.repeat(400) + '/9k=']}
+  const value = {...request,productionBrief:brief}
+  f.scripts.push(()=>{throw Error('offline')})
+  assert.equal((await f.make().submit(value)).needsReconciliation,true)
+  assert.deepEqual(f.calls[0].args.p_request.productionBrief,brief)
+  assert.ok(!f.storage.values()[0].includes(brief.note))
+  const receipt=f.result(f.calls[0].args.p_operation_id)
+  receipt.data.request=value
+  f.scripts.push(()=>receipt)
+  const result=await f.make().reconcile()
+  assert.equal(result.ok,true)
+  assert.equal(result.data.productionBrief,undefined)
+  assert.equal(f.draftStorage.values().length,0)
+})
+
+test('invalid reference images cannot silently disappear from checkout',async()=>{
+  for (const photos of [['https://example.org/image'],['abc'],Array(4).fill('/9j/'+ 'A'.repeat(400) + '/9k=')]) {
+    const f=fixture()
+    const result=await f.make().submit({...request,productionBrief:{po:'',note:'',photos}})
+    assert.equal(result.ok,false)
+    assert.equal(f.calls.length,0)
+  }
+})

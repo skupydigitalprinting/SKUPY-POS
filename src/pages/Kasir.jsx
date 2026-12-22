@@ -1,3 +1,5 @@
+import { CheckoutBrief, useBriefDraft } from '../components/ProductionBrief'
+import { hasBrief } from '../lib/productionBrief'
 import React, { useState, useMemo, useEffect } from 'react'
 import {
   Search, ShoppingCart, Plus, Minus, Trash2, Tag, Receipt, Printer,
@@ -164,6 +166,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const [cartOpen, setCartOpen] = useState(false)
   const [checkingOut, setCheckingOut] = useState(false)
   const [checkoutError, setCheckoutError] = useState('')
+  const briefDraft = useBriefDraft()
   const [productionDeadline,setProductionDeadline] = useState('')
   const [productionMode,setProductionMode] = useState('')
   const [shareProgress,setShareProgress] = useState(false)
@@ -174,6 +177,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const team = useDesigners(bookId, !!(checkoutWorkflow && bookId && cart.length), checkoutRevision)
   useEffect(() => {
     setDesignerId('')
+    briefDraft.reset()
     setProductionDeadline('')
     setProductionMode('')
   }, [bookId, cart.length === 0, checkoutRevision])
@@ -278,7 +282,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const remaining = Math.max(0, total - dpAmount)
 
   const handleCheckout = async () => {
-    if (cart.length === 0 || checkingOut || pendingCheckout) return
+    if (cart.length === 0 || checkingOut || pendingCheckout || briefDraft.processing) return
     if (!productionMode) {
       setCheckoutError('Pilih mode produksi sebelum checkout.')
       return
@@ -319,6 +323,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       const picked = customerId ? customers.find(c => c.id === customerId) : null
       const trx = {
         productionMode,
+        ...(checkoutWorkflow && hasBrief(briefDraft.value) ? {productionBrief:briefDraft.value} : {}),
         shareProgress,
         designerId: designerId || null,
         productionDeadline: productionDeadline || null,
@@ -522,6 +527,8 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             onChange={id => { setDesignerId(id); setCheckoutError('') }}/>
           <DeadlineInput disabled={checkingOut || !!pendingCheckout} value={productionDeadline} onChange={setProductionDeadline}/>
           </>}
+        {checkoutWorkflow && cart.length > 0 && <CheckoutBrief draft={briefDraft}
+          disabled={checkingOut || !!pendingCheckout}/>}
         {checkoutWorkflow && cart.length > 0 && <ProgressSwitch checked={shareProgress}
           disabled={checkingOut || !!pendingCheckout} onChange={setShareProgress}/>}
         {cart.length === 0 ? (
@@ -905,7 +912,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             size="md"
             className="flex-1"
             onClick={handleCheckout}
-            disabled={cart.length === 0 || !productionMode || checkingOut || !!pendingCheckout}
+            disabled={cart.length === 0 || !productionMode || checkingOut || !!pendingCheckout || briefDraft.processing}
           >
             {checkingOut ? (
               <>

@@ -1605,6 +1605,7 @@ export function useStore(verifiedSession = null) {
       designerId: trx.designerId,
       productionMode: trx.productionMode,
       shareProgress: trx.shareProgress,
+      productionBrief: trx.productionBrief,
       productionDeadline: trx.productionDeadline,
       items: trx.items, discount: trx.discount, paid: trx.paid,
       method: trx.paymentMethod === 'hutang' && trx.paid > 0 ? trx.receiptMethod : trx.paymentMethod,
