@@ -29,7 +29,7 @@ export function progressWhatsAppUrl(order, link) {
   const message = [
     `Halo ${greeting} 👋`,
     `Kabar baik! 🎉 Pesanan Anda di *${shop}* kini bisa dipantau secara langsung.`,
-    `🧾 Faktur *${order.invoiceNo}*`,
+    `🧾 Invoice *${order.invoiceNo}*`,
     '📦 *Pantau progres dan foto produksi melalui tautan berikut*',
     link,
     'Setiap kali tim kami memperbarui progres produksi, Anda bisa melihatnya di tautan yang sama.',
@@ -41,8 +41,8 @@ export function progressWhatsAppUrl(order, link) {
 export function invoiceMessage(t, link, shop = 'SKUPY') {
   const name = invoiceCustomerName(t, 'Kak')
   return [
-    `Halo ${name} 👋`, `Berikut faktur pesanan Anda di *${shop}*.`, '',
-    `🧾 Faktur *${t.invoiceNo}*`, `Total *${formatRupiah(t.total)}*`,
+    `Halo ${name} 👋`, `Berikut invoice pesanan Anda di *${shop}*.`, '',
+    `🧾 Invoice *${t.invoiceNo}*`, `Total *${formatRupiah(t.total)}*`,
     ...(t.remaining > 0 ? [`Sisa tagihan *${formatRupiah(t.remaining)}*`] :
       t.remaining === 0 || t.status === 'lunas' ? ['✅ Lunas'] : []),
     ...(link ? ['', '📦 *Pantau progres pesanan dan foto produksi*', link] : []),

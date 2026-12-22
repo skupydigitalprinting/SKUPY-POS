@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { invoiceLink, invoiceMessage, prepareInvoiceShare, progressUrl, progressWhatsAppUrl } from './invoiceShare.js'
-import { buildWaLink } from './whatsapp.js'
+import { buildWaLink, TEMPLATES } from './whatsapp.js'
 
 const tx={id:crypto.randomUUID(),invoiceNo:'SKP-001',customer:'Ani & Co',customerId:null,customerPhone:'081234567890',
   version:0,total:90000,remaining:50000}
@@ -29,6 +29,21 @@ test('mobile WhatsApp keeps its app links including iPads in desktop mode', () =
   }
 })
 
+test('WhatsApp uses invoice for both sharing modes and preserves the optional tracking link', () => {
+  for (const tracking of [null, link]) {
+    const text = invoiceMessage(tx, tracking)
+    assert.ok(text.includes('Berikut invoice pesanan Anda di *SKUPY*.'))
+    assert.ok(text.includes('🧾 Invoice *SKP-001*'))
+    assert.equal(text.includes(link), Boolean(tracking))
+    assert.doesNotMatch(text, /faktur/i)
+  }
+  for (const template of [TEMPLATES.invoice, TEMPLATES.reminder, TEMPLATES.thanks]) {
+    const text = template({ ...tx, name: tx.customer })
+    assert.match(text, /invoice\*? SKP-001/i)
+    assert.doesNotMatch(text, /faktur/i)
+  }
+})
+
 test('standalone progress sharing opens a personalized WhatsApp draft without invoice payment data', () => {
   const draft = new URL(progressWhatsAppUrl(tx, link))
   assert.equal(draft.origin + draft.pathname, 'https://web.whatsapp.com/send/')
@@ -37,7 +52,7 @@ test('standalone progress sharing opens a personalized WhatsApp draft without in
 
 Kabar baik! 🎉 Pesanan Anda di *SKUPY* kini bisa dipantau secara langsung.
 
-🧾 Faktur *SKP-001*
+🧾 Invoice *SKP-001*
 
 📦 *Pantau progres dan foto produksi melalui tautan berikut*
 

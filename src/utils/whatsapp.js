@@ -55,7 +55,7 @@ export const TEMPLATES = {
     const lines = [
       `Halo ${name || 'Pelanggan'},`,
       ``,
-      `Kami ingin mengingatkan bahwa masih terdapat sisa pembayaran sebesar *${formatRupiah(remaining)}*${invoiceNo ? ` untuk faktur ${invoiceNo}` : ''}.`,
+      `Kami ingin mengingatkan bahwa masih terdapat sisa pembayaran sebesar *${formatRupiah(remaining)}*${invoiceNo ? ` untuk invoice ${invoiceNo}` : ''}.`,
       dueDate ? `Jatuh tempo: *${dueDate}*` : null,
       ``,
       `Mohon segera dilakukan pembayaran. Terima kasih atas perhatiannya 🙏`,
@@ -65,9 +65,9 @@ export const TEMPLATES = {
 
   invoice: ({ name, invoiceNo, total, link, storeName = 'Skupy Printing' }) => {
     const lines = [
-      `Halo ${name || 'Pelanggan'}, berikut faktur pesanan Anda.`,
+      `Halo ${name || 'Pelanggan'}, berikut invoice pesanan Anda.`,
       ``,
-      `*Faktur* ${invoiceNo || '-'}`,
+      `*Invoice* ${invoiceNo || '-'}`,
       `*Total* ${formatRupiah(total || 0)}`,
       link ? `*Tautan* ${link}` : null,
       ``,
@@ -77,7 +77,7 @@ export const TEMPLATES = {
   },
 
   thanks: ({ name, invoiceNo, total }) =>
-    `Halo ${name || 'Pelanggan'}, terima kasih atas pembayaran sebesar *${formatRupiah(total || 0)}*${invoiceNo ? ` untuk faktur ${invoiceNo}` : ''}. Pesanan Anda sedang kami proses 🚀`,
+    `Halo ${name || 'Pelanggan'}, terima kasih atas pembayaran sebesar *${formatRupiah(total || 0)}*${invoiceNo ? ` untuk invoice ${invoiceNo}` : ''}. Pesanan Anda sedang kami proses 🚀`,
 }
 
 /** Copy text to clipboard (with fallback). */
