@@ -27,7 +27,7 @@ export function isValidWA(raw) {
   return /^62\d{8,14}$/.test(n)
 }
 
-function usesMobileWhatsApp(api) {
+export function usesMobileWhatsApp(api) {
   const platform = api.userAgentData?.platform || api.platform || ''
   return api.userAgentData?.mobile === true ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(`${platform} ${api.userAgent || ''}`) ||

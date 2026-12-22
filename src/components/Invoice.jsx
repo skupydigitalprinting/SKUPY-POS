@@ -191,14 +191,12 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
 
   const { file, mode, run, busy, info: shareInfo, setInfo: setShareInfo } =
     useInvoiceShare(t, issuerName, renderInvoicePNG, onShareAction)
-  const [testPhone, setTestPhone] = useState(null)
-  useEffect(() => { setTestPhone(null) }, [file, background])
-  const recipient = testPhone ?? file?.phone ?? ''
-  const showCaption = file?.captionUrl && (mode === 'caption' || shareInfo?.caption || shareInfo?.fallback)
-  const destination = showCaption ? file.captionUrl(recipient) : null
   const sharing = busy || downloading
-  const shareTitle = invoiceShareLabel(showCaption ? 'caption' : mode, file?.link
-    ? 'Bagikan faktur dan progres lewat WhatsApp' : 'Bagikan faktur lewat WhatsApp')
+  const shareTitle = invoiceShareLabel(mode, mode === 'direct'
+    ? 'Buka chat WhatsApp pelanggan' : 'Pilih kontak WhatsApp')
+  const shareHint = mode === 'native' ? 'Pilih WhatsApp, lalu pilih kontak penerima.'
+    : (mode === 'direct' ? 'Chat pelanggan akan terbuka.' : 'Pilih kontak di WhatsApp.')
+      + (file?.canCopyImage ? ' Setelah teks muncul, tempel gambar sekali.' : ' Unduh gambar untuk melampirkannya.')
   const copyText = async part => {
     const ok = await copyToClipboard(part === 'caption' ? file.text : file.link)
     if (!file.job.active) return
@@ -246,7 +244,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
       const blob = file?.blob || await renderInvoicePNG()
       if (!blob) return
       downloadFile(`Faktur-${t.invoiceNo}.png`, blob, 'image/png')
-      setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback, caption: showCaption })
+      setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback })
     } catch (err) {
       setShareInfo({ kind: 'error', text: err.message || 'Gagal mengunduh faktur.' })
     } finally {
@@ -290,7 +288,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
             </div>
           </div>
           <div className="flex gap-2 flex-shrink-0">
-            <button onClick={() => showCaption ? run('caption', recipient) : run()} disabled={!mode || sharing}
+            <button type="button" onClick={run} disabled={!mode || sharing}
               className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold btn-press disabled:opacity-70"
               style={{
                 background: 'linear-gradient(135deg, #25d366, #128c7e)',
@@ -299,7 +297,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               }}
               title={shareTitle} aria-label={shareTitle}>
               {!mode || sharing ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
-              <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : showCaption ? 'WA + teks' : 'WhatsApp'}</span>
+              <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : 'WhatsApp'}</span>
             </button>
             <button onClick={handleDownloadPNG} disabled={sharing || !mode}
               className="flex items-center justify-center w-9 h-9 rounded-xl btn-press disabled:opacity-70"
@@ -325,51 +323,18 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
           </div>
         </div>
 
-        {(shareInfo || (file && (mode !== 'native' || file.captionUrl))) && (
-          <div className="px-4 py-3 flex-shrink-0 text-xs leading-relaxed max-h-[40dvh] overflow-y-auto"
+        {(shareInfo || file) && (
+          <div className="px-4 py-2 flex-shrink-0 text-xs leading-relaxed max-h-[35dvh] overflow-y-auto"
             style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-primary)' }}>
-            {showCaption && <>
-              <label htmlFor="invoice-wa-phone" className="font-semibold">Nomor WhatsApp tujuan</label>
-              <div className="flex gap-2 my-1.5">
-                <input id="invoice-wa-phone" type="tel" autoComplete="off" placeholder="08… atau +62…"
-                  className="flex-1 min-w-0 rounded-lg px-3 py-2 text-base sm:text-sm"
-                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-strong)' }}
-                  value={recipient} disabled={sharing}
-                  onChange={e => { setTestPhone(e.target.value); setShareInfo({ caption: true }) }} />
-                <button type="button" disabled={sharing || !destination}
-                  onClick={() => run('caption', recipient)}
-                  className="bg-emerald-700 text-white rounded-lg px-3 font-semibold disabled:opacity-50">
-                  Buka WhatsApp
-                </button>
-              </div>
-              {recipient && !destination && <p className="text-amber-400">Periksa nomor HP Indonesia.</p>}
-              {!shareInfo?.destination && <p style={{ color: 'var(--text-secondary)' }}>
-                Bisa pakai nomor sendiri untuk tes. Nomor pelanggan tidak berubah.
-              </p>}
-            </>}
             <p role="status" style={shareInfo?.kind === 'error' ? { color: '#ff7286' } : undefined}>
-              {shareInfo?.text || (showCaption
-                ? 'Tunggu tautan progres muncul di percakapan. Tempel gambar sekali (⌘V, Ctrl+V, atau Tempel) agar teks menjadi keterangan gambar.'
-                : mode === 'native' ? 'Jika teks tidak ikut saat berbagi, gunakan WhatsApp + teks.'
-                : mode === 'clipboard' ? 'Klik WhatsApp lalu tempel gambar di percakapan sebelum mengirim.'
-                : 'Peramban ini hanya dapat membuka pesan WhatsApp dan mengunduh gambar secara terpisah.')}
+              {shareInfo?.text || shareHint}
             </p>
-            {file && !file.link && <p>Faktur ini belum memiliki tautan progres.</p>}
-            {file && (shareInfo?.fallback || mode === 'manual' || file.link) &&
-              <div className="flex items-center flex-wrap gap-x-4 gap-y-2 pt-2 font-semibold">
-                {file.captionUrl && !showCaption &&
-                  <button className="text-emerald-400" disabled={sharing} onClick={() => setShareInfo({ caption: true })}>WhatsApp + teks</button>}
-                {showCaption && file.share &&
-                  <button disabled={sharing} onClick={() => run('native')}>Bagikan lewat perangkat</button>}
-                {!file.captionUrl && shareInfo?.fallback && file.copyImage && mode === 'native' &&
-                  <button disabled={sharing} onClick={() => run('clipboard')}>Salin gambar &amp; buka WhatsApp</button>}
-                {(shareInfo?.fallback || mode === 'manual') && <>
-                  {(!showCaption || destination) && <a className="text-emerald-400" href={destination || file.waUrl}
-                    target="_blank" rel="noopener noreferrer">{showCaption ? 'Buka ulang percakapan' : 'Buka percakapan WhatsApp'}</a>}
-                  <button disabled={sharing} onClick={handleDownloadPNG}>Unduh gambar</button>
-                </>}
-                {file.link && <button type="button" disabled={sharing} onClick={() => copyText('caption')}>
-                  {shareInfo?.copied === 'caption' ? 'Teks disalin' : 'Salin teks'}</button>}
+            {file &&
+              <div className="flex items-center flex-wrap gap-x-4 gap-y-1 pt-1 font-semibold">
+                {shareInfo?.fallback && <a className="underline" href={file.waUrl}
+                  target="_blank" rel="noopener noreferrer">Jika WhatsApp tidak terbuka, ketuk di sini</a>}
+                <button type="button" disabled={sharing} onClick={() => copyText('caption')}>
+                  {shareInfo?.copied === 'caption' ? 'Teks disalin' : 'Salin teks'}</button>
                 {file.link && <button className="text-violet-300" type="button" disabled={sharing} onClick={() => copyText('link')}>
                   {shareInfo?.copied === 'link' ? 'Tautan disalin' : 'Salin tautan progres'}</button>}
                 {shareInfo?.manualCopy === 'link' && <input aria-label="Tautan progres" readOnly className="w-full"

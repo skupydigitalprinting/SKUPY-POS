@@ -1278,16 +1278,6 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                     {invoiceShareLabel(invoiceShare?.mode, invoiceShare?.hasProgress
                       ? 'Kirim faktur & progres ke WhatsApp' : 'Kirim faktur ke WhatsApp')}
                   </button>
-                  {invoiceShare?.mode === 'caption' && (
-                    <p className="col-span-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      Tunggu link muncul di chat, lalu tempel gambar satu kali agar teks menjadi caption.
-                    </p>
-                  )}
-                  {invoiceShare?.mode === 'clipboard' && (
-                    <p className="col-span-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      Tempel gambar di chat WhatsApp sebelum mengirim.
-                    </p>
-                  )}
                   <button
                     onClick={() => setShowInvoice(true)}
                     className="flex flex-col items-center justify-center gap-1 py-2.5 rounded-xl text-xs font-semibold btn-press"

@@ -57,51 +57,32 @@ export function useInvoiceShare(transaction, issuer, renderPNG, onShareAction) {
   const current = prepared?.transaction === transaction ? prepared : null
   const file = current?.job?.active ? current : null
   const mode = current?.error ? 'retry' : file?.mode
-  const run = useCallback(async (method = mode, recipient = file?.phone) => {
-    if (method === 'retry') {
+  const run = useCallback(async () => {
+    if (mode === 'retry') {
       setAttempt(n => n + 1)
       return
     }
     if (!file?.job.active || file.job.busy) return
-    if (method === 'manual') {
-      setInfo({ kind: 'info', fallback: true, text: 'Peramban ini belum mendukung berbagi atau menyalin gambar. Buka percakapan dan unduh gambar faktur jika diperlukan.' })
-      return
-    }
-    const caption = method === 'caption'
-    const destination = caption ? file.captionUrl?.(recipient) : file.waUrl
-    if (caption && !destination) {
-      setInfo({ caption, text: 'Masukkan nomor tujuan untuk membuka percakapan dengan teks yang sudah disiapkan.' })
-      return
-    }
     const { job } = file
     job.busy = true
     setBusy(true)
-    setInfo(caption ? { caption, text: 'Menyalin gambar faktur…' } : null)
+    setInfo(null)
     try {
-      if (method === 'native') {
-        // Nothing asynchronous may precede this call in the click handler.
-        await file.share()
-        if (job.active) setInfo({ kind: 'success', text: file.captionUrl
-          ? 'Periksa keterangan gambar di WhatsApp. Jika kosong, gunakan WhatsApp + teks.'
-          : file.link ? 'Jika keterangan gambar kosong, salin teks ke WhatsApp sebelum mengirim.'
-          : 'Periksa gambar dan penerima di WhatsApp.' })
+      const result = await file.open()
+      if (!job.active) return
+      if (result === 'shared') {
+        setInfo({ kind: 'success', text: 'Jika teks tidak ikut di WhatsApp, gunakan Salin teks.' })
       } else {
-        await file.copyImage()
-        if (!job.active) return
-        setInfo({ kind: 'success', fallback: true, caption, destination, text: caption
-          ? 'Gambar disalin. Tunggu teks dan tautan muncul di percakapan, lalu tempel gambar satu kali. Periksa keterangan gambar sebelum menekan Kirim.'
-          : 'Gambar disalin. Tempel di percakapan WhatsApp, lalu periksa pesan sebelum mengirim.' })
-        window.open(destination, '_blank', 'noopener,noreferrer')
+        setInfo({ kind: result === 'copied' ? 'success' : 'info', fallback: true,
+          text: result === 'copied'
+            ? 'Gambar disalin. Tunggu teks muncul di chat, lalu tempel gambar sekali sebelum mengirim.'
+            : 'Pesan sudah disiapkan. Unduh gambar untuk melampirkannya di WhatsApp.' })
       }
     } catch (err) {
       if (!job.active) return
-      if (method === 'native' && err?.name === 'AbortError') {
-        setInfo({ kind: 'info', fallback: true, text: 'Berbagi dibatalkan. Jika WhatsApp tidak muncul di daftar aplikasi, gunakan pilihan di bawah.' })
-        return
-      }
-      setInfo({ kind: 'error', fallback: true, caption, text: method === 'native'
-        ? 'Menu berbagi gagal dibuka. Coba lagi atau gunakan pilihan di bawah.'
-        : 'Gambar belum disalin. Izinkan akses papan klip atau unduh gambar faktur.' })
+      const cancelled = mode === 'native' && err?.name === 'AbortError'
+      setInfo({ kind: cancelled ? 'info' : 'error', fallback: true,
+        text: cancelled ? 'Berbagi dibatalkan.' : 'Gagal membuka menu berbagi. Coba lagi atau gunakan tautan di bawah.' })
     } finally {
       job.busy = false
       if (job.active) setBusy(false)

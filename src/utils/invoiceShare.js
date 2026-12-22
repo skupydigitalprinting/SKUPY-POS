@@ -1,6 +1,6 @@
 import { formatRupiah } from './helpers.js'
 import { invoiceCustomerName } from './invoiceCustomer.js'
-import { buildWaLink, isValidWA } from './whatsapp.js'
+import { buildWaLink, usesMobileWhatsApp } from './whatsapp.js'
 
 export function progressUrl(token, origin = window.location.origin) {
   if (typeof token !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(token)) {
@@ -50,20 +50,13 @@ export function invoiceMessage(t, link, shop = 'SKUPY') {
   ].join('\n')
 }
 
-export function invoiceShareLabel(mode, nativeLabel) {
-  switch (mode) {
-    case 'native': return nativeLabel
-    case 'caption': return 'WhatsApp + teks'
-    case 'clipboard': return 'Salin gambar & buka WhatsApp'
-    case 'manual': return 'Pilihan WhatsApp'
-    case 'retry': return 'Coba siapkan faktur lagi'
-    default: return 'Menyiapkan faktur…'
-  }
+export function invoiceShareLabel(mode, label) {
+  if (!mode) return 'Menyiapkan faktur…'
+  return mode === 'retry' ? 'Coba siapkan faktur lagi' : label
 }
 
-// Opening the generic contact picker can forward just the text, leaving
-// nowhere to paste the image. Require an Indonesian mobile number here.
-function captionPhone(value) {
+// Leave the recipient unset if the stored number is ambiguous.
+function invoicePhone(value) {
   const number = String(value ?? '').replace(/[\s().-]/g, '')
   return /^(?:\+?62|0)?8\d{8,11}$/.test(number) ? number : ''
 }
@@ -72,30 +65,41 @@ function captionPhone(value) {
 // directly inside the cashier's click, before any asynchronous work.
 export function prepareInvoiceShare(t, blob, link, shop, api = navigator, Item = globalThis.ClipboardItem) {
   const text = invoiceMessage(t, link, shop)
-  const waUrl = buildWaLink(isValidWA(t.customerPhone) ? t.customerPhone : '', text, api)
+  const phone = invoicePhone(t.customerPhone)
+  const waUrl = buildWaLink(phone, text, api)
   const filename = `Faktur-${t.invoiceNo}.png`
   let share
-  if (typeof api.share === 'function' && typeof api.canShare === 'function' && typeof File === 'function') {
+  if (!phone && usesMobileWhatsApp(api) &&
+      typeof api.share === 'function' && typeof api.canShare === 'function' && typeof File === 'function') {
     try {
       const file = new File([blob], filename, { type: 'image/png' })
       const payload = { files: [file], text }
       if (api.canShare(payload)) share = () => api.share(payload)
     } catch { /* Older browsers may reject file payloads during feature detection. */ }
   }
-  const copyImage = typeof api.clipboard?.write === 'function' && typeof Item === 'function'
-    ? () => api.clipboard.write([new Item({ 'image/png': blob })])
-    : null
-  // canShare describes the browser, not whether WhatsApp retains text on Apple.
-  // Put the caption in the chat first. Pasting the PNG promotes it to a caption.
-  const apple = /Mac|iPhone|iPad|iPod/i.test([api.userAgentData?.platform, api.platform, api.userAgent].join(' '))
-  const captionUrl = link && copyImage ? value => {
-    const phone = captionPhone(value)
-    return phone ? buildWaLink(phone, text, api) : null
-  } : null
-  const mode = captionUrl && (apple || !share) ? 'caption'
-    : share ? 'native' : copyImage ? 'clipboard' : 'manual'
-  return {
-    mode, captionUrl, phone: captionPhone(t.customerPhone), text,
-    share, copyImage, waUrl, link, blob, filename,
+  const mode = phone ? 'direct' : share ? 'native' : 'picker'
+  const canCopyImage = typeof api.clipboard?.write === 'function' && typeof Item === 'function'
+
+  async function copyImage() {
+    if (!canCopyImage) return 'text'
+    try {
+      await api.clipboard.write([new Item({ 'image/png': blob })])
+      return 'copied'
+    } catch {
+      return 'text'
+    }
   }
+
+  async function open(openChat = url => window.open(url, '_blank', 'noopener,noreferrer')) {
+    if (share) {
+      await share()
+      return 'shared'
+    }
+    // Start both within the tap. Waiting for clipboard access can block the popup.
+    const copying = copyImage()
+    openChat(waUrl)
+    return copying
+  }
+
+  return { mode, open, canCopyImage, text, waUrl, link, blob, filename }
 }
