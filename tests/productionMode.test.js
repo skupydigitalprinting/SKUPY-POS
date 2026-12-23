@@ -43,6 +43,14 @@ test('production mode is explicit and only management can correct compatible ord
   assert.match(internal,/Lanjut tanpa foto/)
   assert.doesNotMatch(internal,/Tautan progres|wa.me|Pelanggan berubah/)
   const employee = render(Editor,{order,current:privateJob,worker:true})
+  for (const shared of [true,false]) {
+    const pending = render(Editor,{order,current:{mode:'press',history:[],shared},worker:true})
+    assert.match(pending,/Menunggu .*Order/)
+    assert.match(pending,/Instruksi produksi/)
+    assert.doesNotMatch(pending,/pt-upload|Lanjut tanpa foto|Aktifkan progres pelanggan|Tautan progres/)
+    const active = render(Editor,{order,current:{mode:'press',history:[{}],shared},worker:true})
+    assert.match(active,/Foto tahap Desain/)
+  }
   assert.match(employee,/Lanjut tanpa foto/)
   assert.doesNotMatch(employee,/Aktifkan progres pelanggan|Tautan progres/)
   assert.doesNotMatch(preview,/Lanjut tanpa foto|Aktifkan progres pelanggan/)

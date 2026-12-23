@@ -1,6 +1,6 @@
 import { BriefPreview } from '../components/ProductionBrief'
 import React, { useEffect, useState } from 'react'
-import { Camera, ChevronDown, LogOut, RefreshCw, Search, Users, Layers } from 'lucide-react'
+import { Camera, ChevronDown, Clock3, LogOut, RefreshCw, Search, Users, Layers } from 'lucide-react'
 import { getDataClient } from '../lib/supabase'
 import { divisions } from '../lib/productionProfile'
 import { DeadlineBadge, useClock } from '../components/ProductionDeadline'
@@ -60,15 +60,23 @@ export default function Workshop({user,logout}) {
   const [failed,setFailed] = useState(false)
   const [revision,refresh] = useState(0)
   const [loading,setLoading] = useState(false)
+  const previewId=order?.history.length===0 ? order.id : null
   useEffect(()=>{
+    const focus=()=>refresh(v=>v+1)
     function receive(event) {
-      if (event.data==='production-refresh') refresh(v=>v+1)
+      if (event.data==='production-refresh') focus()
     }
+    window.addEventListener('focus',focus)
     navigator.serviceWorker?.addEventListener('message',receive)
-    return ()=>navigator.serviceWorker?.removeEventListener('message',receive)
+    return ()=>{
+      window.removeEventListener('focus',focus)
+      navigator.serviceWorker?.removeEventListener('message',receive)
+    }
   },[])
   useEffect(()=>{
-    if (order) return
+    // A pre-Order preview has no upload draft. Keep checking until the admin
+    // opens Design, and remove it if the assignment goes away.
+    if (order && !previewId) return
     let active=true, timer
     async function load() {
       setLoading(true)
@@ -76,6 +84,11 @@ export default function Workshop({user,logout}) {
         const {data,error} = await getDataClient().rpc('production_queue')
         if (!active) return
         if (error || data?.division!==user.division) throw new Error()
+        if (previewId) {
+          const latest=data.jobs.find(job=>job.id===previewId)
+          if (!latest) close('Tugas sudah berpindah atau tidak tersedia.')
+          else if (latest.history.length || latest.shared!==order.shared) select(latest)
+        }
         setQueue(data)
         setFailed(false)
       } catch {
@@ -86,7 +99,7 @@ export default function Workshop({user,logout}) {
     }
     load()
     return ()=>{active=false;clearTimeout(timer)}
-  },[order,user.division,revision])
+  },[order,previewId,user.division,revision])
   function close(message='') {
     notify(message)
     select(null)
@@ -130,7 +143,11 @@ export default function Workshop({user,logout}) {
                 <BriefPreview worker brief={job.brief}/>
                 {job.items?.map((item,i)=><p key={i}>{item.qty} {item.unit} · {item.name}</p>)}
                 <div className="flex items-center gap-3 mt-4"><div className="pt-meter flex-1" style={{margin:0}}><i style={{width:percent+'%'}}/></div>{percent}%</div>
-                <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage} · Foto {job.shared===false?'opsional':'wajib'}</span>
+                {job.history.length===0 ?
+                  <span className="mt-4 flex items-center justify-center gap-2 bg-amber-400/10 text-amber-200 rounded-xl py-3 text-sm font-semibold">
+                    <Clock3 size={18}/>{job.shared?'Menunggu foto Order':'Menunggu tahap Order'} · Lihat detail
+                  </span> :
+                  <span className="mt-4 flex items-center justify-center gap-2 bg-violet-600 rounded-xl py-3 font-semibold"><Camera size={18}/>{stage} · Foto {job.shared===false?'opsional':'wajib'}</span>}
               </button>
             })}
           </>}

@@ -17,6 +17,9 @@ export async function invoiceLink(client, t, origin) {
   if (error) throw new Error(error.code === '42501'
     ? 'Invoice berubah atau tidak dapat diakses. Buka ulang dari daftar pesanan.'
     : 'Tautan progres belum bisa dimuat. Periksa koneksi dan coba lagi.')
+  if (data === null && t.shareProgress === true) {
+    throw new Error('Tautan progres belum tersedia. Periksa status berbagi di menu Progres sebelum mengirim invoice.')
+  }
   // Invoices from before the rollout may have no production record.
   return data === null ? null : progressUrl(data, origin)
 }

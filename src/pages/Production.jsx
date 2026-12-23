@@ -11,7 +11,7 @@ import { Team } from './Workshop'
 import { Editor } from '../components/ProductionEditor'
 import { DesignReport } from '../components/DesignTeam'
 
-export default function Production({transactions,verified,owner,manager,bookId}) {
+export default function Production({transactions,verified,owner,manager,bookId,initialOrderId}) {
   const now=useClock()
   const [briefs,setBriefs] = useState({})
   const previousBriefs=useRef({})
@@ -31,6 +31,7 @@ export default function Production({transactions,verified,owner,manager,bookId})
   const [jobs,setJobs] = useState({})
   const [designers,setDesigners] = useState({})
   const [selected,select] = useState(null)
+  const fromCheckout=useRef(initialOrderId)
   const [query,search] = useState('')
   const [stage,filter] = useState('')
   const [state,setState] = useState('loading')
@@ -44,7 +45,9 @@ export default function Production({transactions,verified,owner,manager,bookId})
     async function load(background=false) {
       if (!background) setState('loading')
       try {
-        const list = ids ? ids.split(',') : []
+        const all = ids ? ids.split(',') : []
+        const target = all.includes(fromCheckout.current) ? fromCheckout.current : null
+        const list = target ? [target] : all
         const result = {}
         const assignments = {}
         const targets = {}
@@ -58,7 +61,12 @@ export default function Production({transactions,verified,owner,manager,bookId})
           Object.assign(targets,data.deadlines)
           Object.assign(instructions,data.briefs)
         }
-        if(active){ setBriefs(instructions); setJobs(result); setDesigners(assignments); setDeadlines(targets); setState('ready') }
+        if(active){
+          if (target && !result[target]) throw new Error('Pesanan belum tersedia')
+          fromCheckout.current=null
+          setBriefs(instructions); setJobs(result); setDesigners(assignments); setDeadlines(targets); setState('ready')
+          if (target) select(target)
+        }
       } catch { if(active) setState('error') }
       if (active) timer=setTimeout(()=>load(true),60000)
     }

@@ -196,6 +196,7 @@ function AppShell({ verifiedSession = null }) {
   // Owner & Staff Admin boleh melihat dashboard; Staff Kasir tidak.
   const canSeeDashboard = role === 'owner' || role === 'admin'
   const [activePage, setActivePageRaw] = useState(canSeeDashboard ? 'dashboard' : 'kasir')
+  const [productionOrderId, setProductionOrderId] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -227,6 +228,7 @@ function AppShell({ verifiedSession = null }) {
   // Wrap setActivePage: kalau Staff Kasir mencoba membuka halaman tergated,
   // tampilkan toast dan redirect ke 'kasir'. Tidak ada akses tersembunyi.
   const setActivePage = (next) => {
+    setProductionOrderId(null)
     if (next in GATED && !GATED[next]) {
       toast.warning(`${next === 'accounting' ? 'Accounting' : next === 'credibook' ? 'Credibook' : 'Dashboard'} hanya untuk Owner & Staff Admin`)
       setActivePageRaw('kasir')
@@ -323,6 +325,7 @@ function AppShell({ verifiedSession = null }) {
       deleteDebtPayment={store.deleteDebtPayment}
     />,
     kasir: <Kasir
+      openProduction={id=>{ setActivePage('production'); setProductionOrderId(id) }}
       bookId={store.activeBookId || store.defaultBookId}
       products={store.products}
       customers={scopedCustomers}
@@ -346,6 +349,7 @@ function AppShell({ verifiedSession = null }) {
       busy={store.busy}
     />,
     production: <Production owner={isOwner} manager={canSeeAll} bookId={store.activeBookId}
+      initialOrderId={productionOrderId}
       key={store.activeBookId || 'all'} transactions={scopedTransactions} verified={!!verifiedSession} />,
     order: <Order
       transactions={scopedTransactions}

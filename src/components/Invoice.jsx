@@ -256,8 +256,9 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
     if (sharing) return
     setDownloading(true)
     try {
-      const blob = file?.blob || await renderInvoicePNG()
-      if (!blob) return
+      // Use only the same verified PNG as WhatsApp, including its QR if enabled.
+      if (!file?.blob) return
+      const blob = file.blob
       downloadFile(`Invoice-${t.invoiceNo}.png`, blob, 'image/png')
       setShareInfo({ kind: 'success', text: 'PNG berhasil diunduh', fallback: shareInfo?.fallback })
     } catch (err) {
@@ -314,7 +315,7 @@ export default function Invoice({ transaction: t, onClose, storeInfo, background
               {!mode || sharing ? <Loader2 size={13} className="animate-spin" /> : <MessageCircle size={13} />}
               <span className="hidden sm:inline">{!mode || sharing ? 'Memproses…' : mode === 'retry' ? 'Coba lagi' : 'WhatsApp'}</span>
             </button>
-            <button onClick={handleDownloadPNG} disabled={sharing || !mode}
+            <button onClick={handleDownloadPNG} disabled={sharing || !file?.blob}
               className="flex items-center justify-center w-9 h-9 rounded-xl btn-press disabled:opacity-70"
               style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
               title="Unduh PNG">

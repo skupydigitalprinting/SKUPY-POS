@@ -260,6 +260,7 @@ test('WhatsApp shares one clickable, stable tracking link, including through URL
   assert.equal(progressUrl(token,origin),link)
 })
 test('no bogus link for historic invoices, unavailable data, or invalid tokens',async()=>{
+  await assert.rejects(invoiceLink({rpc:async()=>({data:null})},{...tx,shareProgress:true},origin),/tautan progres/i)
   const old=await invoiceLink({rpc:async()=>({data:null})},tx,origin)
   assert.equal(old,null)
   assert.doesNotMatch(invoiceMessage(tx,old,'SKUPY'),/progres|#track|null|undefined/)

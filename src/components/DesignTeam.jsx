@@ -97,7 +97,7 @@ export function OrderDesigner({ order, designer, locked, busy, setBusy, onAssign
   }
   return <section className="pt-panel space-y-2">
     <DesignerSelect editing team={team} value={designer?.id || ''} currentName={designer?.name} disabled={busy} onChange={assign}/>
-    <p role="status">{message || (designer ? 'PIC bisa diganti sampai foto Desain tersimpan.' :
-      'Pilih PIC agar tugas masuk ke antrean desainer setelah foto Order tersimpan. Tanpa PIC, desain tidak masuk rekap tim.')}</p>
+    <p role="status">{message || (designer ? 'PIC bisa diganti sampai tahap Desain selesai.' :
+      'Pilih PIC agar tugas masuk ke antrean desainer dan tercatat di rekap tim.')}</p>
   </section>
 }

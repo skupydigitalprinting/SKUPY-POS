@@ -48,6 +48,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
   const currentPhotos=updates.filter(x=>x.step===index)
   const uploadLock=useRef(false)
   const internal=!current || current.shared===false
+  const waitingForOrder=worker && index===0
   useEffect(()=>{
     if (!index || current?.available===false) return
     let active=true
@@ -147,6 +148,10 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       <b className="min-w-0 break-words">{order.invoiceNo} · {order.customer}</b></div>
     {!current?.mode && <ModePicker value={mode} disabled={busy} onChange={setMode}/>}
     {job.mode && <Progress job={job}/>}
+    {waitingForOrder && <section className="pt-panel space-y-2" role="status">
+      <h3>{internal?'Menunggu admin menyelesaikan Order':'Menunggu foto Order dari admin'}</h3>
+      <p>Anda sudah bisa membaca instruksi. Tombol unggah foto Desain muncul otomatis setelah tahap Order selesai.</p>
+    </section>}
     <ProductionBrief key={[order.id,designer?.id,index].join("-")} orderId={order.id} worker={worker} busy={busy}/>
     {internal && <section className="pt-panel space-y-2">
       <h3>Progres internal · Foto opsional</h3>
@@ -168,7 +173,7 @@ export function Editor({ order, current, back, saved, worker = false, manager = 
       busy={busy} setBusy={setBusy} onAssigned={onAssigned}/>}
     <div className="grid md:grid-cols-2 gap-4 items-start">
       <div className="space-y-4 min-w-0">
-        {stage && <section className="pt-panel pt-upload space-y-3">
+        {stage && !waitingForOrder && <section className="pt-panel pt-upload space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3>{photo?'Pratinjau foto':sent?'Foto tersimpan':'Foto tahap '+stage}</h3>
             {photo && <span className="text-xs">Belum dikirim</span>}

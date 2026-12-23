@@ -137,7 +137,7 @@ function QtyInput({ qty, allowDecimal, onChange, onCommit }) {
 }
 
 export default function Kasir({ products, customers = [], addTransaction, storeInfo, busy, currentUser, setProductFavorite, addCustomer, admins = [],
-  checkoutWorkflow, pendingCheckout, checkoutRevision, bookId }) {
+  checkoutWorkflow, pendingCheckout, checkoutRevision, bookId, openProduction }) {
   const { categories } = useCategories()
   const categoryFilters = [ALL_CATEGORY, ...categories]
   const canEditFav = currentUser?.role === 'owner' || currentUser?.role === 'admin'
@@ -169,14 +169,18 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
   const briefDraft = useBriefDraft()
   const [productionDeadline,setProductionDeadline] = useState('')
   const [productionMode,setProductionMode] = useState('')
-  const [shareProgress,setShareProgress] = useState(false)
+  // An opt-in belongs to this cart. The first customer can be picked before or
+  // after switching it on. Reconfirm if a different saved customer replaces them.
+  const [sharing,setSharing] = useState(null)
+  const shareProgress = sharing !== null
   useEffect(() => {
-    setShareProgress(false)
-  }, [bookId, cart.length === 0, checkoutRevision, customerId, customerName])
+    if (sharing && !sharing.customerId && customerId) setSharing({customerId})
+  }, [sharing, customerId])
   const [designerId, setDesignerId] = useState('')
   const team = useDesigners(bookId, !!(checkoutWorkflow && bookId && cart.length), checkoutRevision)
   useEffect(() => {
     setDesignerId('')
+    setSharing(null)
     briefDraft.reset()
     setProductionDeadline('')
     setProductionMode('')
@@ -310,6 +314,12 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
       }
     }
 
+    if (sharing?.customerId && sharing.customerId !== customerId &&
+      !window.confirm('Pelanggan berubah. Tetap bagikan progres untuk '+finalCustomerName+'?')) {
+      setSharing(null)
+      setCheckoutError('Progres pelanggan dinonaktifkan. Periksa pilihan sebelum checkout.')
+      return
+    }
     setCheckingOut(true)
     setCheckoutError('')
     try {
@@ -375,12 +385,13 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
         return
       }
 
-      setSuccessTrx(result.data)
+      setSuccessTrx({...result.data,productionMode,shareProgress})
       setCart([])
       setDiscount('')
       setDp('')
       setCustomerName('')
       setCustomerId('')
+      setCustomerSearch('')
       setPaymentMethod('transfer')
       setCartOpen(false)
       // Always show the success popup first (NOT invoice preview).
@@ -530,7 +541,7 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
         {checkoutWorkflow && cart.length > 0 && <CheckoutBrief draft={briefDraft}
           disabled={checkingOut || !!pendingCheckout}/>}
         {checkoutWorkflow && cart.length > 0 && <ProgressSwitch checked={shareProgress}
-          disabled={checkingOut || !!pendingCheckout} onChange={setShareProgress}/>}
+          disabled={checkingOut || !!pendingCheckout} onChange={on=>setSharing(on ? {customerId} : null)}/>}
         {cart.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-2 py-8">
             <div className="w-16 h-16 rounded-2xl flex items-center justify-center"
@@ -922,7 +933,8 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
             ) : (
               <>
                 <Receipt size={15} />
-                {cart.length && !productionMode ? 'Pilih mode produksi' : 'Checkout'}
+                {cart.length && !productionMode ? 'Pilih mode produksi' :
+                  checkoutWorkflow && cart.length ? (shareProgress ? 'Checkout · Progres ON' : 'Checkout · Progres OFF') : 'Checkout'}
               </>
             )}
           </Button>
@@ -1274,6 +1286,13 @@ export default function Kasir({ products, customers = [], addTransaction, storeI
                   </div>
                 )}
 
+                {checkoutWorkflow && successTrx.productionMode==='press' && openProduction && (
+                  <button type="button" className="w-full rounded-xl px-3 py-3 mb-3 text-sm font-semibold"
+                    style={{background:'var(--accent-glow)',color:'var(--accent-light)'}}
+                    onClick={()=>openProduction(successTrx.id)}>
+                    Buka tahap Order untuk memulai Desain
+                  </button>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     disabled={!invoiceShare}
